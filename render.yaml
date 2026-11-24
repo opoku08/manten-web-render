@@ -1,0 +1,6 @@
+services:
+  - type: web
+    name: manten-web
+    runtime: static
+    buildCommand: echo "MANTEN web"
+    staticPublishPath: ./public

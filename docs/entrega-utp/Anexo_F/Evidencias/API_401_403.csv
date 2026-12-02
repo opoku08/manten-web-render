@@ -1,0 +1,3 @@
+"Método","Ruta","HTTP","Solicitudes en ventana de logs"
+"POST","/functions/v1/manten/auth/login","401","3"
+"GET","/functions/v1/manten/auth/me","401","3"

@@ -1,0 +1,233 @@
+{
+  "tables": [
+    "app_sessions",
+    "app_settings",
+    "audit_events",
+    "downtimes",
+    "hours",
+    "login_windows",
+    "machines",
+    "maintenance_records",
+    "part_uses",
+    "spare_part_requests",
+    "users",
+    "work_assignments",
+    "works"
+  ],
+  "columns": {
+    "hours": [
+      "id uuid",
+      "machine_id uuid",
+      "date date",
+      "value numeric",
+      "notes text",
+      "created_at timestamp with time zone",
+      "recorded_by_id uuid",
+      "recorded_by_name text"
+    ],
+    "users": [
+      "id uuid",
+      "name text",
+      "username text",
+      "password_hash text",
+      "role text",
+      "active boolean",
+      "created_at timestamp with time zone",
+      "updated_at timestamp with time zone"
+    ],
+    "works": [
+      "id uuid",
+      "code text",
+      "name text",
+      "engineer text",
+      "status text",
+      "created_at timestamp with time zone",
+      "updated_at timestamp with time zone",
+      "engineer_id uuid"
+    ],
+    "machines": [
+      "id uuid",
+      "code text",
+      "name text",
+      "type text",
+      "brand text",
+      "model text",
+      "work_id uuid",
+      "status text",
+      "hours numeric",
+      "created_at timestamp with time zone",
+      "updated_at timestamp with time zone",
+      "description text"
+    ],
+    "downtimes": [
+      "id uuid",
+      "machine_id uuid",
+      "started_at timestamp with time zone",
+      "ended_at timestamp with time zone",
+      "reason text",
+      "created_at timestamp with time zone",
+      "maintenance_generated boolean"
+    ],
+    "part_uses": [
+      "id uuid",
+      "machine_id uuid",
+      "part text",
+      "quantity integer",
+      "date date",
+      "notes text",
+      "created_at timestamp with time zone",
+      "spare_request_id uuid"
+    ],
+    "app_sessions": [
+      "token_hash text",
+      "user_id uuid",
+      "expires_at timestamp with time zone"
+    ],
+    "app_settings": [
+      "id uuid",
+      "maintenance_threshold integer",
+      "created_at timestamp with time zone"
+    ],
+    "audit_events": [
+      "id uuid",
+      "actor text",
+      "action text",
+      "resource text",
+      "record_id uuid",
+      "created_at timestamp with time zone"
+    ],
+    "login_windows": [
+      "bucket text",
+      "window_started timestamp with time zone",
+      "attempts integer"
+    ],
+    "active_engineers": [
+      "id uuid",
+      "name text",
+      "created_at timestamp with time zone"
+    ],
+    "machine_overview": [
+      "id uuid",
+      "code text",
+      "name text",
+      "type text",
+      "brand text",
+      "model text",
+      "work_id uuid",
+      "status text",
+      "hours numeric",
+      "created_at timestamp with time zone",
+      "updated_at timestamp with time zone",
+      "description text",
+      "operational_status text"
+    ],
+    "work_assignments": [
+      "id uuid",
+      "user_id uuid",
+      "work_id uuid",
+      "created_at timestamp with time zone"
+    ],
+    "maintenance_records": [
+      "id uuid",
+      "machine_id uuid",
+      "type text",
+      "date date",
+      "status text",
+      "responsible text",
+      "observations text",
+      "completed_date date",
+      "created_at timestamp with time zone",
+      "updated_at timestamp with time zone"
+    ],
+    "spare_part_requests": [
+      "id uuid",
+      "machine_id uuid",
+      "part text",
+      "quantity integer",
+      "requester text",
+      "date date",
+      "status text",
+      "purchase_date date",
+      "created_at timestamp with time zone",
+      "updated_at timestamp with time zone"
+    ]
+  },
+  "work_count": 11,
+  "hour_entries": 12,
+  "observed_utc": "2026-12-02T15:04:16.42317+00:00",
+  "machine_count": 20,
+  "relationships": [
+    {
+      "ref": "manten.works",
+      "name": "machines_work_id_fkey",
+      "table": "manten.machines",
+      "definition": "FOREIGN KEY (work_id) REFERENCES manten.works(id) ON DELETE SET NULL"
+    },
+    {
+      "ref": "manten.machines",
+      "name": "hours_machine_id_fkey",
+      "table": "manten.hours",
+      "definition": "FOREIGN KEY (machine_id) REFERENCES manten.machines(id) ON DELETE RESTRICT"
+    },
+    {
+      "ref": "manten.machines",
+      "name": "maintenance_records_machine_id_fkey",
+      "table": "manten.maintenance_records",
+      "definition": "FOREIGN KEY (machine_id) REFERENCES manten.machines(id) ON DELETE RESTRICT"
+    },
+    {
+      "ref": "manten.machines",
+      "name": "downtimes_machine_id_fkey",
+      "table": "manten.downtimes",
+      "definition": "FOREIGN KEY (machine_id) REFERENCES manten.machines(id) ON DELETE RESTRICT"
+    },
+    {
+      "ref": "manten.machines",
+      "name": "part_uses_machine_id_fkey",
+      "table": "manten.part_uses",
+      "definition": "FOREIGN KEY (machine_id) REFERENCES manten.machines(id) ON DELETE RESTRICT"
+    },
+    {
+      "ref": "manten.machines",
+      "name": "spare_part_requests_machine_id_fkey",
+      "table": "manten.spare_part_requests",
+      "definition": "FOREIGN KEY (machine_id) REFERENCES manten.machines(id) ON DELETE RESTRICT"
+    },
+    {
+      "ref": "manten.users",
+      "name": "app_sessions_user_id_fkey",
+      "table": "manten.app_sessions",
+      "definition": "FOREIGN KEY (user_id) REFERENCES manten.users(id) ON DELETE CASCADE"
+    },
+    {
+      "ref": "manten.users",
+      "name": "work_assignments_user_id_fkey",
+      "table": "manten.work_assignments",
+      "definition": "FOREIGN KEY (user_id) REFERENCES manten.users(id) ON DELETE CASCADE"
+    },
+    {
+      "ref": "manten.works",
+      "name": "work_assignments_work_id_fkey",
+      "table": "manten.work_assignments",
+      "definition": "FOREIGN KEY (work_id) REFERENCES manten.works(id) ON DELETE CASCADE"
+    },
+    {
+      "ref": "manten.users",
+      "name": "works_engineer_id_fkey",
+      "table": "manten.works",
+      "definition": "FOREIGN KEY (engineer_id) REFERENCES manten.users(id) ON DELETE SET NULL"
+    },
+    {
+      "ref": "manten.spare_part_requests",
+      "name": "part_uses_spare_request_id_fkey",
+      "table": "manten.part_uses",
+      "definition": "FOREIGN KEY (spare_request_id) REFERENCES manten.spare_part_requests(id) ON DELETE SET NULL"
+    },
+    {
+      "ref": "manten.users",
+      "name": "hours_recorded_by_id_fkey",
+      "table": "manten.hours",
+      "definition": "FOREIGN KEY (recorded_by_id) REFERENCES manten.users(id) ON DELETE SET NULL"
+    }
+  ]
+}

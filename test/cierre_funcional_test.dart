@@ -116,9 +116,9 @@ void main() {
   testWidgets('RF053 identifica un equipo sobre el umbral y abre su plan', (tester) async {
     final store = Fixture('Ingeniero');
     addTearDown(store.dispose);
-    await tester.pumpWidget(MaterialApp(home: DashboardPage(
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: DashboardPage(
       store: store, userName: 'Prueba', userRole: 'Ingeniero', onOpen: (_) {},
-    )));
+    ))));
     await tester.tap(find.text('Avisos de mantenimiento (1)'));
     await tester.pumpAndSettle();
     expect(find.text('MA-01 · Cortacésped'), findsOneWidget);

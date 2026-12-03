@@ -89,11 +89,12 @@ void main() {
     final store = Fixture('Ingeniero');
     addTearDown(store.dispose);
     await tester.pumpWidget(MaterialApp(home: DowntimePage(store: store)));
-    expect(find.text('Motivo: Falla resuelta'), findsOneWidget);
-    await tester.tap(find.text('Solo máquinas detenidas'));
-    await tester.pumpAndSettle();
     expect(find.text('Motivo: Falla activa'), findsOneWidget);
     expect(find.text('Motivo: Falla resuelta'), findsNothing);
+    await tester.tap(find.text('Finalizadas'));
+    await tester.pumpAndSettle();
+    expect(find.text('Motivo: Falla resuelta'), findsOneWidget);
+    expect(find.text('Motivo: Falla activa'), findsNothing);
   });
 
   testWidgets('RF049 y RF050 conservan la solicitud al comprar', (tester) async {

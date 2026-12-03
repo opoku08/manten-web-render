@@ -21,7 +21,7 @@ class Fixture extends GyjController {
       {'id': 'm1', 'name': 'Cortacésped', 'code': 'MQ-N001', 'workId': 'w1', 'status': 'Operativa', 'hours': 13.99},
     ],
     'hours' => [
-      {'id': 'h1', 'machineId': 'm1', 'date': '2026-11-30', 'recordedBy': 'Rosa', 'value': 3.99},
+      {'id': 'h1', 'workId': 'w3', 'workAtRegistration': 'OB-013 · Obra cerrada', 'machineId': 'm1', 'date': '2026-11-30', 'recordedBy': 'Rosa', 'value': 3.99},
       {'id': 'h2', 'machineId': 'm1', 'date': '2026-11-30', 'recordedBy': 'Luis', 'value': 5},
       {'id': 'h3', 'machineId': 'm1', 'date': '2026-11-29', 'recordedBy': 'Luis', 'value': 5},
     ],
@@ -38,6 +38,7 @@ void main() {
     expect(find.textContaining('8.99 de 9 h registradas'), findsOneWidget);
     expect(find.textContaining('0.01 h disponibles'), findsOneWidget);
     expect(find.text('Rosa'), findsOneWidget);
+    expect(find.text('Obra: OB-013 · Obra cerrada'), findsOneWidget);
     expect(find.text('Luis'), findsNWidgets(2));
   });
 
@@ -49,9 +50,11 @@ void main() {
     expect(find.text('Asignar operario'), findsOneWidget);
     await tester.pumpWidget(MaterialApp(home: MachinesPage(store: store, workId: 'w3')));
     expect(find.text('Asignar operario'), findsNothing);
+    await tester.pumpAndSettle();
     expect(find.text('Asignar existente'), findsNothing);
     expect(find.text('Nueva máquina'), findsNothing);
     expect(find.text('Historial de horas de la obra'), findsOneWidget);
+    expect(find.text('3.99 h registradas'), findsOneWidget);
   });
 
   testWidgets('El operario ve su jornada y el menú de horas', (tester) async {

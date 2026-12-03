@@ -185,10 +185,10 @@ export async function deleteResource(req, res, next) {
     if (!isUuid(id)) throw new InputError('El identificador del registro no es válido.');
 
     const guard = resource === 'assignments'
-      ? " AND EXISTS (SELECT 1 FROM works w WHERE w.id = work_id AND w.status <> 'Finalizada' FOR SHARE)"
+      ? " AND EXISTS (SELECT 1 FROM works w WHERE w.id = work_assignments.work_id AND w.status <> 'Finalizada' FOR SHARE)"
       : resource === 'downtimes' ? ' AND NOT work_generated' : '';
     const result = resource === 'works'
-      ? await deleteUnassignedWork(id, req.user.username)
+      ? await deleteUnassignedWork(id, req.user.username, req.user.role === 'Ingeniero' ? req.user.id : null)
       : await pool.query(`DELETE FROM ${cfg.table} WHERE id = $1${guard} RETURNING id`,
         [id], req.user.username);
     if (!result.rows[0]) throw new InputError('El registro ya no existe.', 404);
@@ -198,13 +198,13 @@ export async function deleteResource(req, res, next) {
   }
 }
 
-async function deleteUnassignedWork(id, actor) {
+async function deleteUnassignedWork(id, actor, engineerId) {
   const db = await pool.connect();
   try {
     await db.query('BEGIN');
     const work = await db.query(
-      'SELECT id FROM works WHERE id = $1 FOR UPDATE',
-      [id],
+      'SELECT id FROM works WHERE id = $1' + (engineerId ? ' AND engineer_id = $2' : '') + ' FOR UPDATE',
+      engineerId ? [id, engineerId] : [id],
     );
     if (work.rows.length) {
       const assigned = await db.query('SELECT 1 FROM machines WHERE work_id = $1 LIMIT 1', [id]);

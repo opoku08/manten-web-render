@@ -52,7 +52,7 @@ BEGIN
   IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
   RETURN NEW;
 END
-$function$
+$function$;
 
 CREATE OR REPLACE FUNCTION manten.sync_maintenance_stop(target uuid)
  RETURNS void
@@ -69,7 +69,7 @@ BEGIN
     WHERE machine_id = target AND maintenance_generated AND ended_at IS NULL;
   END IF;
 END;
-$function$
+$function$;
 
 CREATE OR REPLACE FUNCTION manten.sync_stop_after_operation()
  RETURNS trigger
@@ -91,7 +91,7 @@ BEGIN
   END IF;
   RETURN NULL;
 END;
-$function$
+$function$;
 
 CREATE OR REPLACE VIEW manten.machine_overview AS  SELECT id,
     code,

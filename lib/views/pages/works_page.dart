@@ -256,7 +256,7 @@ class _WorksPageState extends State<WorksPage> {
                         ),
                         isThreeLine: true,
                         onTap: () => _openDetail(context, work),
-                        trailing: store.canManageWork(work)
+                        trailing: store.canDeleteWork(work)
                             ? IconButton(
                                 tooltip: 'Eliminar obra',
                                 onPressed: () => _delete(context, work),

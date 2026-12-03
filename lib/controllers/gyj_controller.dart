@@ -38,6 +38,11 @@ class GyjController extends ChangeNotifier {
   bool canManageWork(Map<String, dynamic> work) =>
       canEditCatalog && work['status'] != 'Finalizada';
 
+  bool canDeleteWork(Map<String, dynamic> work) =>
+      canManageWork(work) && (canManageUsers ||
+        (work['engineerId'] != null &&
+          work['engineerId'].toString() == currentUser?['id']?.toString()));
+
   bool isAssignableWork(Map<String, dynamic>? work) =>
       work?['status'] == 'En ejecución' || work?['status'] == 'Programada';
 

@@ -4,9 +4,17 @@ import '../../controllers/gyj_controller.dart';
 import '../../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
 
-class DowntimePage extends StatelessWidget {
+class DowntimePage extends StatefulWidget {
   const DowntimePage({super.key, required this.store});
   final GyjController store;
+
+  @override
+  State<DowntimePage> createState() => _DowntimePageState();
+}
+
+class _DowntimePageState extends State<DowntimePage> {
+  GyjController get store => widget.store;
+  bool _activeOnly = false;
 
   Future<void> _start(BuildContext context) async {
     final stopped = store
@@ -101,6 +109,8 @@ class DowntimePage extends StatelessWidget {
       animation: store,
       builder: (context, _) {
         final entries = store.rows('downtimes')
+            .where((entry) => !_activeOnly || entry['end'] == null)
+            .toList()
           ..sort((a, b) => compareRecentDates(a['start'], b['start']));
         return ListView(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
@@ -110,8 +120,18 @@ class DowntimePage extends StatelessWidget {
               subtitle: 'Registra inicio, motivo y fin',
             ),
             const SizedBox(height: 12),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: FilterChip(
+                label: const Text('Solo máquinas detenidas'),
+                selected: _activeOnly,
+                onSelected: (value) => setState(() => _activeOnly = value),
+              ),
+            ),
             if (entries.isEmpty)
-              const EmptyState(text: 'No hay paradas registradas.'),
+              EmptyState(text: _activeOnly
+                  ? 'No hay paradas activas.'
+                  : 'No hay paradas registradas.'),
             for (final entry in entries)
               Padding(
                 padding: const EdgeInsets.only(bottom: 10),

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../controllers/gyj_controller.dart';
 import '../../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
+import 'machine_history_page.dart';
 
 class MachinesPage extends StatefulWidget {
   const MachinesPage({
@@ -351,6 +352,18 @@ class _MachinesPageState extends State<MachinesPage> {
                                     style: const TextStyle(fontSize: 12),
                                   ),
                                 ],
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: 'Ver historial de máquina',
+                              icon: const Icon(Icons.history),
+                              onPressed: () => Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => MachineHistoryPage(
+                                    store: store,
+                                    machineId: machine['id'].toString(),
+                                  ),
+                                ),
                               ),
                             ),
                             if (store.canEditCatalog)

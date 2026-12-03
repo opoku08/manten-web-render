@@ -15,6 +15,8 @@ class _PartsPageState extends State<PartsPage>
     with SingleTickerProviderStateMixin {
   late final TabController _tabs = TabController(length: 2, vsync: this);
   GyjController get store => widget.store;
+  String? _requestStatus;
+
   @override
   void dispose() {
     _tabs.dispose();
@@ -184,12 +186,13 @@ class _PartsPageState extends State<PartsPage>
   );
 
   Widget _requestsTab() {
-    final entries =
-        store
-            .rows('requests')
-            .where((row) => row['status'] != 'Comprado')
-            .toList()
-          ..sort((a, b) => compareRecentDates(a['date'], b['date']));
+    final entries = store.rows('requests')
+        .where((row) => _requestStatus == null || row['status'] == _requestStatus)
+        .toList()
+      ..sort((a, b) => compareRecentDates(
+        a['purchaseDate'] ?? a['date'],
+        b['purchaseDate'] ?? b['date'],
+      ));
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
       children: [
@@ -198,8 +201,24 @@ class _PartsPageState extends State<PartsPage>
           subtitle: 'Seguimiento de repuestos por máquina',
         ),
         const SizedBox(height: 12),
+        Wrap(
+          spacing: 8,
+          children: [
+            for (final status in [null, 'Pendiente', 'Comprado'])
+              ChoiceChip(
+                label: Text(switch (status) {
+                  'Pendiente' => 'Pendientes',
+                  'Comprado' => 'Compradas',
+                  _ => 'Todas',
+                }),
+                selected: _requestStatus == status,
+                onSelected: (_) => setState(() => _requestStatus = status),
+              ),
+          ],
+        ),
+        const SizedBox(height: 8),
         if (entries.isEmpty)
-          const EmptyState(text: 'No hay solicitudes de repuestos.'),
+          const EmptyState(text: 'No hay solicitudes para este estado.'),
         for (final request in entries)
           Padding(
             padding: const EdgeInsets.only(bottom: 10),

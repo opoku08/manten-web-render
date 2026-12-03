@@ -1,0 +1,68 @@
+name: Verificar y compilar la entrega de MANTEN
+on:
+  push:
+    branches:
+      - cierre/alcance-funcional
+permissions:
+  contents: read
+concurrency:
+  group: manten-entrega
+  cancel-in-progress: true
+jobs:
+  pruebas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      FLUTTER_SUPPRESS_ANALYTICS: "true"
+      NO_GCE_CHECK: "true"
+      CI: "true"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Preparar Flutter 3.50.1
+        run: |
+          curl --fail --silent --show-error --location --retry 2 \
+            https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_3.50.1-stable.tar.xz \
+            --output "$RUNNER_TEMP/flutter.tar.xz"
+          echo "4ad17fc8462fbcef2ba19ff4a78c0a16b7147fde1add8578e267ea62cdb92678  $RUNNER_TEMP/flutter.tar.xz" | sha256sum --check
+          tar -xJf "$RUNNER_TEMP/flutter.tar.xz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Ejecutar pruebas
+        run: |
+          flutter --version
+          flutter pub get
+          flutter test --reporter expanded
+      - name: Compilar aplicación web
+        run: flutter build web --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: manten-web-verificado
+          path: build/web/
+          if-no-files-found: error
+  empaquetar:
+    needs: pruebas
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: cierre/alcance-funcional
+      - uses: actions/download-artifact@v4
+        with:
+          name: manten-web-verificado
+          path: ${{ runner.temp }}/manten-web
+      - name: Guardar la compilación en la rama de cierre
+        env:
+          BUILD_SOURCE: ${{ github.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$BUILD_SOURCE"
+          test -s "$RUNNER_TEMP/manten-web/main.dart.js"
+          rsync -a --exclude=/flutter_service_worker.js "$RUNNER_TEMP/manten-web/" public/
+          git add -- public/
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Empaquetar MANTEN Web desde $BUILD_SOURCE"
+          git push origin HEAD:refs/heads/cierre/alcance-funcional

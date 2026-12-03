@@ -1,0 +1,26 @@
+name: Regresión Flutter de MANTEN
+on:
+  push:
+    branches:
+      - evidencia/flutter-regresion
+permissions:
+  contents: read
+jobs:
+  pruebas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Preparar Flutter estable
+        run: |
+          git clone --depth 1 --branch stable https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Registrar entorno e instalar dependencias
+        run: |
+          git rev-parse HEAD
+          flutter --version
+          flutter pub get
+      - name: Ejecutar la suite de Flutter
+        run: flutter test --reporter expanded

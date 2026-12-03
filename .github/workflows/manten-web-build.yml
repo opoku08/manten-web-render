@@ -1,0 +1,24 @@
+name: Compilar MANTEN web
+on:
+  push:
+    branches: [fix/ciclo-obras-maquinas]
+    paths: ['lib/**', 'test/**']
+permissions:
+  contents: write
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.9'
+          cache: true
+      - run: flutter pub get
+      - run: flutter test --reporter expanded
+      - run: flutter build web --release
+      - run: |
+          cp -a build/web/. public/
+          git add public
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Compilar MANTEN web'
+          git push

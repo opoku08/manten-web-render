@@ -16,8 +16,11 @@ function assignedMachine(machineId, userId) {
     assignedWork('m.work_id', userId) + ')';
 }
 
-function managedWork(workId, userId, lock = false) {
-  return `EXISTS (SELECT 1 FROM works w WHERE w.id = ${workId} AND w.engineer_id = ${userId}${lock ? ' FOR SHARE' : ''})`;
+function eligibleFreeMachine(userId) {
+  return `EXISTS (
+    SELECT 1 FROM work_assignments a JOIN works w ON w.id = a.work_id
+    WHERE a.user_id = ${userId} AND w.status IN ('En ejecución', 'Programada')
+  )`;
 }
 
 export async function getResources(req, res, next) {
@@ -27,19 +30,26 @@ export async function getResources(req, res, next) {
 
     const fields = ['id', ...Object.values(cfg.fields)];
     const scoped = req.user.role === 'Operador' && resource !== 'settings';
-    const engineerAssignments = resource === 'assignments' && req.user.role === 'Ingeniero';
+    if (resource === 'hours') {
+      fields.push("(SELECT m.code || ' · ' || m.name FROM machines m WHERE m.id = r.machine_id) AS machine_label");
+    }
     const assigned = resource === 'works' ? assignedWork('r.id', '$1')
-      : resource === 'machines' ? assignedWork('r.work_id', '$1')
+      : resource === 'machines' ? assignedWork('r.work_id', '$1') +
+        ` OR (r.work_id IS NULL AND r.status = 'Operativa' AND ${eligibleFreeMachine('$1')})`
+      : resource === 'hours' ? `(r.work_id IS NOT NULL AND ${assignedWork('r.work_id', '$1')})
+        OR (r.work_id IS NULL AND ${assignedMachine('r.machine_id', '$1')})`
       : assignedMachine('r.machine_id', '$1');
     const filter = scoped ? 'WHERE ' + assigned
-      : engineerAssignments ? 'WHERE ' + managedWork('r.work_id', '$1')
       : resource === 'operators' ? "WHERE r.active AND r.role = 'Operador'"
       : '';
     const result = await pool.query(
       `SELECT ${fields.join(', ')} FROM ${cfg.readTable ?? cfg.table} r ${filter} ORDER BY created_at DESC ${resource === 'audit' ? 'LIMIT 100' : ''}`,
-      scoped || engineerAssignments ? [req.user.id] : [],
+      scoped ? [req.user.id] : [],
     );
-    return res.json({ data: result.rows.map((row) => toClientRow(resource, row)) });
+    return res.json({ data: result.rows.map((row) => ({
+      ...toClientRow(resource, row),
+      ...(resource === 'hours' ? { machineLabel: row.machine_label } : {}),
+    })) });
   } catch (error) {
     return next(error);
   }
@@ -63,6 +73,10 @@ export async function createResource(req, res, next) {
       values.push(resource === 'works' ? 'Programada' : 'Programado');
     }
     if (resource === 'hours') {
+      if (!columns.includes('work_id')) {
+        columns.push('work_id');
+        values.push(null);
+      }
       columns.push('recorded_by_id', 'recorded_by_name');
       values.push(req.user.id, req.user.name);
     }
@@ -89,17 +103,21 @@ export async function createResource(req, res, next) {
     if (req.user.role === 'Operador') {
       const machine = '$' + (columns.indexOf('machine_id') + 1);
       values.push(req.user.id);
-      source = 'SELECT ' + placeholders.join(', ') + ' WHERE ' + assignedMachine(machine, '$' + values.length);
+      const actor = '$' + values.length;
+      if (resource === 'hours') {
+        const work = '$' + (columns.indexOf('work_id') + 1);
+        source = `SELECT ${placeholders.join(', ')} FROM machines m
+          WHERE m.id = ${machine} AND ${assignedWork(`coalesce(m.work_id, ${work}::uuid)`, actor)}
+          FOR UPDATE OF m`;
+      } else {
+        source = 'SELECT ' + placeholders.join(', ') + ' WHERE ' + assignedMachine(machine, actor);
+      }
     } else if (resource === 'assignments') {
       const user = '$' + (columns.indexOf('user_id') + 1);
-      const work = '$' + (columns.indexOf('work_id') + 1);
       if (!isUuid(req.body.workId)) throw new InputError('Selecciona una obra válida.');
       const eligibility = `EXISTS (SELECT 1 FROM users WHERE id = ${user} AND active AND role = 'Operador' FOR SHARE)`;
       source = `SELECT ${placeholders.join(', ')} WHERE ${eligibility}`;
-      if (req.user.role === 'Ingeniero') {
-        values.push(req.user.id);
-        source += ' AND ' + managedWork(work, '$' + values.length, true);
-      }
+      // La obra se valida y bloquea en el trigger de asignaciones.
     }
     const sql = `
       INSERT INTO ${cfg.table} (${columns.join(', ')})
@@ -137,10 +155,11 @@ export async function updateResource(req, res, next) {
     const assignments = columns.map((column, index) => `${column} = $${index + 1}`);
     values.push(id);
     const idIndex = values.length;
-    if (operatorClosing || engineerWork) values.push(req.user.id);
-    const guard = operatorClosing
-      ? ' AND ended_at IS NULL AND ' + assignedMachine('downtimes.machine_id', '$' + values.length)
-      : engineerWork ? ' AND engineer_id = $' + values.length : '';
+    if (operatorClosing) values.push(req.user.id);
+    let guard = resource === 'downtimes' ? ' AND NOT work_generated' : '';
+    if (operatorClosing) {
+      guard += ' AND ended_at IS NULL AND ' + assignedMachine('downtimes.machine_id', '$' + values.length);
+    }
     const selectedFields = ['id', ...Object.entries(cfg.fields).map(
       ([key, column]) => cfg.writeColumns?.[key] ? cfg.writeColumns[key] + ' AS ' + column : column,
     )].join(', ');
@@ -165,13 +184,13 @@ export async function deleteResource(req, res, next) {
     const cfg = req.resourceConfig;
     if (!isUuid(id)) throw new InputError('El identificador del registro no es válido.');
 
-    const engineer = req.user.role === 'Ingeniero';
-    const scopedAssignment = engineer && resource === 'assignments';
-    const guard = scopedAssignment ? ' AND ' + managedWork('work_assignments.work_id', '$2', true) : '';
+    const guard = resource === 'assignments'
+      ? " AND EXISTS (SELECT 1 FROM works w WHERE w.id = work_id AND w.status <> 'Finalizada' FOR SHARE)"
+      : resource === 'downtimes' ? ' AND NOT work_generated' : '';
     const result = resource === 'works'
-      ? await deleteUnassignedWork(id, req.user.username, engineer ? req.user.id : null)
+      ? await deleteUnassignedWork(id, req.user.username)
       : await pool.query(`DELETE FROM ${cfg.table} WHERE id = $1${guard} RETURNING id`,
-        scopedAssignment ? [id, req.user.id] : [id], req.user.username);
+        [id], req.user.username);
     if (!result.rows[0]) throw new InputError('El registro ya no existe.', 404);
     return res.json({ deleted: true, id });
   } catch (error) {
@@ -179,13 +198,13 @@ export async function deleteResource(req, res, next) {
   }
 }
 
-async function deleteUnassignedWork(id, actor, engineerId) {
+async function deleteUnassignedWork(id, actor) {
   const db = await pool.connect();
   try {
     await db.query('BEGIN');
     const work = await db.query(
-      'SELECT id FROM works WHERE id = $1' + (engineerId ? ' AND engineer_id = $2' : '') + ' FOR UPDATE',
-      engineerId ? [id, engineerId] : [id],
+      'SELECT id FROM works WHERE id = $1 FOR UPDATE',
+      [id],
     );
     if (work.rows.length) {
       const assigned = await db.query('SELECT 1 FROM machines WHERE work_id = $1 LIMIT 1', [id]);

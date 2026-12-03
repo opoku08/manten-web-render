@@ -46,7 +46,7 @@ export const RESOURCE_CONFIG = Object.freeze({
   },
   hours: {
     table: 'hours',
-    fields: { machineId: 'machine_id', date: 'date', value: 'value', notes: 'notes', recordedBy: 'recorded_by_name', workAtRegistration: 'work_at_registration' },
+    fields: { machineId: 'machine_id', date: 'date', value: 'value', notes: 'notes', recordedBy: 'recorded_by_name', workId: 'work_id', workAtRegistration: 'work_at_registration' },
     readOnlyOnWrite: ['recordedBy', 'workAtRegistration'],
     requiredOnCreate: ['machineId', 'date', 'value'],
   },
@@ -57,8 +57,8 @@ export const RESOURCE_CONFIG = Object.freeze({
   },
   downtimes: {
     table: 'downtimes',
-    fields: { machineId: 'machine_id', start: 'started_at', end: 'ended_at', reason: 'reason', maintenanceGenerated: 'maintenance_generated' },
-    readOnlyOnWrite: ['maintenanceGenerated'],
+    fields: { machineId: 'machine_id', start: 'started_at', end: 'ended_at', reason: 'reason', maintenanceGenerated: 'maintenance_generated', workGenerated: 'work_generated' },
+    readOnlyOnWrite: ['maintenanceGenerated', 'workGenerated'],
     requiredOnCreate: ['machineId', 'reason'],
   },
   partUses: {

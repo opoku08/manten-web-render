@@ -102,7 +102,8 @@ class AdminPage extends StatelessWidget {
     };
     final works = {
       for (final work in store.rows('works'))
-        work['id'].toString(): work['name'].toString(),
+        if (store.isAssignableWork(work))
+          work['id'].toString(): store.workName(work['id'].toString()),
     };
     if (users.isEmpty || works.isEmpty) {
       await showInfo(
@@ -265,7 +266,9 @@ class AdminPage extends StatelessWidget {
                               .toString() ??
                           '',
                     ),
-                    trailing: IconButton(
+                    trailing: store.workById(assignment['workId']?.toString())?['status'] == 'Finalizada'
+                        ? null
+                        : IconButton(
                       tooltip: 'Quitar asignación',
                       icon: const Icon(Icons.person_remove_outlined),
                       onPressed: () => executeStoreAction(

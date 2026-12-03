@@ -115,7 +115,7 @@ class _WorksPageState extends State<WorksPage> {
       final proceed = await _confirm(
         context,
         'Finalizar obra',
-        'Esta obra aún tiene máquinas asignadas. Seguirán vinculadas hasta que las reasignes.',
+        'Las máquinas se liberarán y las horas registradas seguirán disponibles en el historial de la obra.',
         'Finalizar',
       );
       if (!proceed || !context.mounted) return;
@@ -274,10 +274,11 @@ class _WorksPageState extends State<WorksPage> {
                                 onPressed: () => _edit(context, row: work),
                                 child: const Text('Editar obra'),
                               ),
-                              TextButton(
-                                onPressed: () => _openDetail(context, work),
-                                child: const Text('Gestionar operarios'),
-                              ),
+                              if (store.canAssignWork(work))
+                                TextButton(
+                                  onPressed: () => _openDetail(context, work),
+                                  child: const Text('Gestionar operarios'),
+                                ),
                             ],
                           ),
                         ),

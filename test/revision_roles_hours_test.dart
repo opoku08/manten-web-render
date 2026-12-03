@@ -13,8 +13,9 @@ class Fixture extends GyjController {
   @override
   List<Map<String, dynamic>> rows(String table) => switch (table) {
     'works' => [
-      {'id': 'w1', 'name': 'Parque Central', 'code': 'OB-011', 'engineerId': 'owner'},
-      {'id': 'w2', 'name': 'Vivero', 'code': 'OB-012', 'engineerId': 'other'},
+      {'id': 'w1', 'name': 'Parque Central', 'code': 'OB-011', 'engineerId': 'owner', 'status': 'En ejecución'},
+      {'id': 'w2', 'name': 'Vivero', 'code': 'OB-012', 'engineerId': 'other', 'status': 'Programada'},
+      {'id': 'w3', 'name': 'Obra cerrada', 'code': 'OB-013', 'status': 'Finalizada'},
     ],
     'machines' => [
       {'id': 'm1', 'name': 'Cortacésped', 'code': 'MQ-N001', 'workId': 'w1', 'status': 'Operativa', 'hours': 13.99},
@@ -40,12 +41,17 @@ void main() {
     expect(find.text('Luis'), findsNWidgets(2));
   });
 
-  testWidgets('Solo el responsable puede gestionar operarios de su obra', (tester) async {
+  testWidgets('El ingeniero gestiona obras activas aunque pertenezcan a otro responsable', (tester) async {
     final store = Fixture('Ingeniero');
     await tester.pumpWidget(MaterialApp(home: MachinesPage(store: store, workId: 'w1')));
     expect(find.text('Asignar operario'), findsOneWidget);
     await tester.pumpWidget(MaterialApp(home: MachinesPage(store: store, workId: 'w2')));
+    expect(find.text('Asignar operario'), findsOneWidget);
+    await tester.pumpWidget(MaterialApp(home: MachinesPage(store: store, workId: 'w3')));
     expect(find.text('Asignar operario'), findsNothing);
+    expect(find.text('Asignar existente'), findsNothing);
+    expect(find.text('Nueva máquina'), findsNothing);
+    expect(find.text('Historial de horas de la obra'), findsOneWidget);
   });
 
   testWidgets('El operario ve su jornada y el menú de horas', (tester) async {

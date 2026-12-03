@@ -39,7 +39,7 @@ class GyjController extends ChangeNotifier {
       canManageUsers ||
       (role == 'Ingeniero' &&
           work['engineerId'] != null &&
-          work['engineerId'] == currentUser?['id']);
+          work['engineerId'].toString() == currentUser?['id']?.toString());
 
   bool get isOperator => role == 'Operador';
 

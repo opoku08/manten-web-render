@@ -201,9 +201,12 @@ class HoursPage extends StatelessWidget {
                 title: Text(
                   log['recordedBy']?.toString() ?? 'Autor no registrado',
                 ),
-                subtitle: (log['notes']?.toString().trim().isNotEmpty ?? false)
-                    ? Text(log['notes'].toString())
-                    : null,
+                subtitle: Text([
+                  log['workAtRegistration']?.toString() ??
+                      'Obra sin información histórica',
+                  if (log['notes']?.toString().trim().isNotEmpty ?? false)
+                    log['notes'].toString(),
+                ].join('\n')),
                 trailing: Text(
                   '+ ${_hoursText(_hundredths(log['value']))} h',
                   style: const TextStyle(fontWeight: FontWeight.w800),

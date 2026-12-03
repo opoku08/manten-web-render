@@ -5,6 +5,21 @@ import '../../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
 import 'machines_page.dart';
 
+enum _WorkList {
+  active('Activas'),
+  stopped('Detenidas'),
+  finished('Finalizadas');
+
+  const _WorkList(this.label);
+  final String label;
+
+  static _WorkList forStatus(Object? status) => switch (status) {
+    'Detenida' => stopped,
+    'Finalizada' => finished,
+    _ => active,
+  };
+}
+
 class WorksPage extends StatefulWidget {
   const WorksPage({super.key, required this.store, this.embedded = false});
   final GyjController store;
@@ -16,14 +31,15 @@ class WorksPage extends StatefulWidget {
 
 class _WorksPageState extends State<WorksPage> {
   GyjController get store => widget.store;
-  bool _finished = false;
+  _WorkList _list = _WorkList.active;
 
   Future<void> _edit(BuildContext context, {Map<String, dynamic>? row}) async {
     final engineers = {
       for (final account in store.rows('engineers'))
         account['id'].toString(): account['name'].toString(),
     };
-    if (engineers.isEmpty) {
+    final chooseEngineer = row == null || store.canManageUsers;
+    if (chooseEngineer && engineers.isEmpty && row == null) {
       await showInfo(
         context,
         'Pide al administrador que registre un ingeniero activo.',
@@ -55,10 +71,10 @@ class _WorksPageState extends State<WorksPage> {
           maxLength: 50,
           validator: catalogNameError,
         ),
-        if (row == null || store.canManageUsers)
+        if (chooseEngineer && engineers.isNotEmpty)
           FormFieldSpec(
             'engineerId',
-            'Ingeniero a cargo',
+            'Ingeniero responsable',
             type: FieldType.dropdown,
             options: engineers,
             required: true,
@@ -80,6 +96,7 @@ class _WorksPageState extends State<WorksPage> {
             options: {
               'En ejecución': 'En ejecución',
               'Programada': 'Programada',
+              'Detenida': 'Detenida',
               'Finalizada': 'Finalizada',
             },
           ),
@@ -166,10 +183,22 @@ class _WorksPageState extends State<WorksPage> {
     );
   }
 
+  void _openDetail(BuildContext context, Map<String, dynamic> work) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        settings: const RouteSettings(name: '/works/machines'),
+        builder: (_) => MachinesPage(
+          store: store,
+          workId: work['id'].toString(),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: widget.embedded ? null : AppBar(title: const Text('Obras')),
-    floatingActionButton: store.canEditCatalog && !_finished
+    floatingActionButton: store.canEditCatalog && _list == _WorkList.active
         ? FloatingActionButton.extended(
             onPressed: () => _edit(context),
             icon: const Icon(Icons.add),
@@ -181,83 +210,78 @@ class _WorksPageState extends State<WorksPage> {
       builder: (context, _) {
         final works = store
             .rows('works')
-            .where((work) => (work['status'] == 'Finalizada') == _finished)
+            .where((work) => _WorkList.forStatus(work['status']) == _list)
             .toList();
         return ListView(
           padding: const EdgeInsets.fromLTRB(16, 18, 16, 100),
           children: [
-            SegmentedButton<bool>(
-              segments: const [
-                ButtonSegment(value: false, label: Text('Activas')),
-                ButtonSegment(value: true, label: Text('Terminadas')),
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final list in _WorkList.values)
+                  ChoiceChip(
+                    label: Text(list.label),
+                    selected: _list == list,
+                    onSelected: (_) => setState(() => _list = list),
+                  ),
               ],
-              selected: {_finished},
-              onSelectionChanged: (selection) =>
-                  setState(() => _finished = selection.single),
             ),
             const SizedBox(height: 16),
-            SectionHeading(
-              title: _finished ? 'Obras terminadas' : 'Obras activas',
-            ),
+            SectionHeading(title: 'Obras ${_list.label.toLowerCase()}'),
             const SizedBox(height: 12),
             if (works.isEmpty)
-              EmptyState(
-                text: _finished
-                    ? 'Todavía no hay obras terminadas.'
-                    : 'Todavía no hay obras activas.',
-              ),
+              EmptyState(text: 'No hay obras ${_list.label.toLowerCase()}.'),
             for (final work in works)
               Padding(
                 padding: const EdgeInsets.only(bottom: 10),
                 child: Card(
-                  child: ListTile(
-                    contentPadding: const EdgeInsets.all(13),
-                    leading: const CircleAvatar(
-                      backgroundColor: Color(0xFFDDEFE4),
-                      child: Icon(Icons.work_outline, color: primaryBlue),
-                    ),
-                    title: Text(
-                      '${work['code']} · ${work['name']}',
-                      style: const TextStyle(fontWeight: FontWeight.w800),
-                    ),
-                    subtitle: Padding(
-                      padding: const EdgeInsets.only(top: 5),
-                      child: Text(
-                        'Ingeniero: ${work['engineer']}\nEstado: ${work['status']}\nMáquinas asignadas: ${_machineCount(work)}',
-                      ),
-                    ),
-                    isThreeLine: true,
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute(
-                        settings: const RouteSettings(name: '/works/machines'),
-                        builder: (_) => MachinesPage(
-                          store: store,
-                          workId: work['id'].toString(),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      ListTile(
+                        contentPadding: const EdgeInsets.all(13),
+                        leading: const CircleAvatar(
+                          backgroundColor: Color(0xFFDDEFE4),
+                          child: Icon(Icons.work_outline, color: primaryBlue),
                         ),
+                        title: Text(
+                          '${work['code']} · ${work['name']}',
+                          style: const TextStyle(fontWeight: FontWeight.w800),
+                        ),
+                        subtitle: Padding(
+                          padding: const EdgeInsets.only(top: 5),
+                          child: Text(
+                            'Ingeniero: ${work['engineer']}\nEstado: ${work['status']}\nMáquinas asignadas: ${_machineCount(work)}',
+                          ),
+                        ),
+                        isThreeLine: true,
+                        onTap: () => _openDetail(context, work),
+                        trailing: store.canManageWork(work)
+                            ? IconButton(
+                                tooltip: 'Eliminar obra',
+                                onPressed: () => _delete(context, work),
+                                icon: const Icon(Icons.delete_outline),
+                              )
+                            : null,
                       ),
-                    ),
-                    trailing: store.canManageWork(work)
-                        ? PopupMenuButton<String>(
-                            tooltip: 'Acciones de la obra',
-                            onSelected: (action) {
-                              if (action == 'edit') {
-                                _edit(context, row: work);
-                              } else {
-                                _delete(context, work);
-                              }
-                            },
-                            itemBuilder: (_) => const [
-                              PopupMenuItem(
-                                value: 'edit',
-                                child: Text('Editar obra'),
+                      if (store.canManageWork(work))
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                          child: Wrap(
+                            spacing: 8,
+                            children: [
+                              TextButton(
+                                onPressed: () => _edit(context, row: work),
+                                child: const Text('Editar obra'),
                               ),
-                              PopupMenuItem(
-                                value: 'delete',
-                                child: Text('Eliminar obra'),
+                              TextButton(
+                                onPressed: () => _openDetail(context, work),
+                                child: const Text('Gestionar operarios'),
                               ),
                             ],
-                          )
-                        : null,
+                          ),
+                        ),
+                    ],
                   ),
                 ),
               ),

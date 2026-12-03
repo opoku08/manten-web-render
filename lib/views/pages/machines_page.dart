@@ -246,6 +246,18 @@ class _MachinesPageState extends State<MachinesPage> {
         return ListView(
           padding: const EdgeInsets.fromLTRB(16, 18, 16, 100),
           children: [
+            if (work != null) ...[
+              SectionHeading(
+                title: 'Detalle de obra',
+                subtitle: 'Ingeniero responsable: ${work['engineer']}',
+              ),
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: StatusPill(text: work['status'].toString()),
+              ),
+              const SizedBox(height: 16),
+            ],
             if (canManageOperators) ...[
               const SectionHeading(title: 'Operarios asignados'),
               if (assignments.isEmpty)

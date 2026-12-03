@@ -46,8 +46,8 @@ export const RESOURCE_CONFIG = Object.freeze({
   },
   hours: {
     table: 'hours',
-    fields: { machineId: 'machine_id', date: 'date', value: 'value', notes: 'notes', recordedBy: 'recorded_by_name' },
-    readOnlyOnWrite: ['recordedBy'],
+    fields: { machineId: 'machine_id', date: 'date', value: 'value', notes: 'notes', recordedBy: 'recorded_by_name', workAtRegistration: 'work_at_registration' },
+    readOnlyOnWrite: ['recordedBy', 'workAtRegistration'],
     requiredOnCreate: ['machineId', 'date', 'value'],
   },
   maintenance: {

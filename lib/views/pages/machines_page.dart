@@ -27,7 +27,7 @@ class _MachinesPageState extends State<MachinesPage> {
   Map<String, String> _workOptions(Object? current) => {
     '': 'Sin obra asignada',
     for (final work in store.rows('works'))
-      if (work['status'] != 'Finalizada' || work['id'] == current)
+      if (store.isAssignableWork(work) || work['id'] == current)
         work['id'].toString(): '${work['code']} · ${work['name']}',
   };
 
@@ -76,7 +76,7 @@ class _MachinesPageState extends State<MachinesPage> {
           validator: technicalLabelError,
         ),
         const FormFieldSpec('description', 'Descripción', maxLength: 150),
-        if (row != null || widget.workId == null)
+        if (widget.workId == null)
           FormFieldSpec(
             'workId',
             'Obra asignada',
@@ -201,8 +201,32 @@ class _MachinesPageState extends State<MachinesPage> {
     );
   }
 
+  Future<void> _releaseMachine(BuildContext context, Map<String, dynamic> machine) async {
+    final release = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Liberar máquina'),
+        content: Text('¿Desvincular ${machine['code']} de esta obra?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('Liberar')),
+        ],
+      ),
+    );
+    if (release != true || !context.mounted) return;
+    await executeStoreAction(
+      context,
+      () => store.update('machines', machine['id'].toString(), {'workId': null}),
+    );
+  }
+
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: store,
+    builder: (context, _) => _buildPage(context),
+  );
+
+  Widget _buildPage(BuildContext context) => Scaffold(
     appBar: widget.embedded
         ? null
         : AppBar(
@@ -214,19 +238,24 @@ class _MachinesPageState extends State<MachinesPage> {
           ),
     floatingActionButton:
         store.canEditCatalog &&
-            store.workById(widget.workId)?['status'] != 'Finalizada'
+            (widget.workId == null || store.canAssignWork(store.workById(widget.workId)))
         ? FloatingActionButton.extended(
             onPressed: () => _edit(context),
             icon: const Icon(Icons.add),
             label: const Text('Nueva máquina'),
           )
         : null,
-    body: AnimatedBuilder(
-      animation: store,
-      builder: (context, _) {
+    body: Builder(
+      builder: (context) {
         final workId = widget.workId;
         final work = store.workById(workId);
         final canManageOperators = work != null && store.canManageWork(work);
+        final canAssign = store.canAssignWork(work);
+        final finalized = work?['status'] == 'Finalizada';
+        final workHours = finalized
+            ? (store.rows('hours').where((row) => row['workId']?.toString() == workId).toList()
+                  ..sort((a, b) => compareRecentDates(a['date'], b['date'])))
+            : const <Map<String, dynamic>>[];
         final assignments = store
             .rows('assignments')
             .where((entry) => entry['workId'] == workId)
@@ -235,8 +264,9 @@ class _MachinesPageState extends State<MachinesPage> {
             .rows('machines')
             .where(
               (machine) =>
-                  widget.workId == null ||
-                  machine['workId']?.toString() == widget.workId,
+                  widget.workId == null
+                      ? !store.isOperator || machine['workId'] != null
+                      : machine['workId']?.toString() == widget.workId,
             );
         final machines = all.where(
           (row) => ['code', 'name', 'brand', 'model', 'description'].any(
@@ -259,6 +289,30 @@ class _MachinesPageState extends State<MachinesPage> {
               ),
               const SizedBox(height: 16),
             ],
+            if (finalized) ...[
+              SectionHeading(
+                title: 'Historial de horas de la obra',
+                subtitle: '${preciseHours(workHours.fold<double>(0, (total, row) => total + toDouble(row['value'])))} h registradas',
+              ),
+              if (workHours.isEmpty)
+                const EmptyState(text: 'No hay registros con esta obra identificada.'),
+              for (final row in workHours)
+                ListTile(
+                  leading: const Icon(Icons.history),
+                  title: Text(store.hoursMachineName(row)),
+                  subtitle: Text('${row['date']} · ${row['recordedBy'] ?? 'Autor no registrado'}'),
+                  trailing: Text('${preciseHours(row['value'])} h'),
+                ),
+            ] else ...[
+            if (canAssign)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: FilledButton.icon(
+                  onPressed: () => _assignMachine(context, workId!),
+                  icon: const Icon(Icons.add_link),
+                  label: const Text('Asignar existente'),
+                ),
+              ),
             if (canManageOperators) ...[
               const SectionHeading(title: 'Operarios asignados'),
               if (assignments.isEmpty)
@@ -275,9 +329,10 @@ class _MachinesPageState extends State<MachinesPage> {
                     onPressed: () => _removeOperator(context, assignment),
                   ),
                 ),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: FilledButton.tonalIcon(
+              if (canAssign)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: FilledButton.tonalIcon(
                   onPressed: () =>
                       _assignOperator(context, workId!, assignments),
                   icon: const Icon(Icons.person_add_outlined),
@@ -290,17 +345,6 @@ class _MachinesPageState extends State<MachinesPage> {
               title: 'Inventario de máquinas',
               subtitle: 'Ficha, ubicación y estado actual',
             ),
-            if (workId != null &&
-                store.canEditCatalog &&
-                work?['status'] != 'Finalizada')
-              Align(
-                alignment: Alignment.centerLeft,
-                child: OutlinedButton.icon(
-                  onPressed: () => _assignMachine(context, workId),
-                  icon: const Icon(Icons.add_link),
-                  label: const Text('Asignar existente'),
-                ),
-              ),
             const SizedBox(height: 12),
             TextField(
               decoration: const InputDecoration(
@@ -366,7 +410,7 @@ class _MachinesPageState extends State<MachinesPage> {
                                 ),
                               ),
                             ),
-                            if (store.canEditCatalog)
+                            if (store.canEditCatalog && machine['status'] == 'Operativa')
                               IconButton(
                                 onPressed: () => _edit(context, row: machine),
                                 icon: const Icon(Icons.edit_outlined),
@@ -407,6 +451,15 @@ class _MachinesPageState extends State<MachinesPage> {
                               const StatusPill(text: 'Revisar mantenimiento'),
                           ],
                         ),
+                        if (canAssign && machine['status'] == 'Operativa')
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: TextButton.icon(
+                              onPressed: () => _releaseMachine(context, machine),
+                              icon: const Icon(Icons.link_off),
+                              label: const Text('Liberar máquina'),
+                            ),
+                          ),
                         const SizedBox(height: 7),
                         Row(
                           children: [
@@ -423,6 +476,7 @@ class _MachinesPageState extends State<MachinesPage> {
                   ),
                 ),
               ),
+            ],
           ],
         );
       },

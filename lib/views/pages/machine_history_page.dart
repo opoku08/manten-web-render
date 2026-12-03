@@ -30,8 +30,8 @@ class MachineHistoryPage extends StatelessWidget {
         final events = [
           for (final row in records('hours'))
             _Event(row['date'], Icons.schedule,
-              'Horas de uso · ${numberText(row['value'])} h',
-              row['recordedBy']?.toString() ?? 'Autor no registrado'),
+              'Horas de uso · ${preciseHours(row['value'])} h',
+              "${row['recordedBy'] ?? 'Autor no registrado'}\nObra: ${store.hoursWorkName(row)}"),
           for (final row in records('downtimes')) ...[
             _Event(row['start'], Icons.pause_circle_outline, 'Inicio de parada',
               row['reason']?.toString() ?? ''),

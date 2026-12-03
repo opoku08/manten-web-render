@@ -36,10 +36,18 @@ class GyjController extends ChangeNotifier {
   bool get canManageUsers => role == 'Administrador';
   bool get canEditCatalog => canManageUsers || role == 'Ingeniero';
   bool canManageWork(Map<String, dynamic> work) =>
-      canManageUsers ||
-      (role == 'Ingeniero' &&
-          work['engineerId'] != null &&
-          work['engineerId'].toString() == currentUser?['id']?.toString());
+      canEditCatalog && work['status'] != 'Finalizada';
+
+  bool canDeleteWork(Map<String, dynamic> work) =>
+      canManageWork(work) && (canManageUsers ||
+        (work['engineerId'] != null &&
+          work['engineerId'].toString() == currentUser?['id']?.toString()));
+
+  bool isAssignableWork(Map<String, dynamic>? work) =>
+      work?['status'] == 'En ejecución' || work?['status'] == 'Programada';
+
+  bool canAssignWork(Map<String, dynamic>? work) =>
+      canEditCatalog && isAssignableWork(work);
 
   bool get isOperator => role == 'Operador';
 
@@ -262,9 +270,12 @@ class GyjController extends ChangeNotifier {
     notifyListeners();
     final request = ++_machineRefresh;
     try {
-      final machines = await _loadTable('machines');
+      final affected = ['machines', if (table == 'works' || table == 'maintenance') 'downtimes'];
+      final records = await Future.wait(affected.map(_loadTable));
       if (request != _machineRefresh) return;
-      _tables['machines'] = machines;
+      for (var i = 0; i < affected.length; i++) {
+        _tables[affected[i]] = records[i];
+      }
       connectionError = null;
     } on GyjApiException catch (error) {
       // La operación ya se guardó. La próxima actualización vuelve a consultar las máquinas.
@@ -289,6 +300,16 @@ class GyjController extends ChangeNotifier {
         ? 'Máquina sin asignar'
         : '${machine['code']} · ${machine['name']}';
   }
+
+  String hoursWorkName(Map<String, dynamic> entry) =>
+      entry['workAtRegistration']?.toString() ??
+      (workById(entry['workId']?.toString()) != null
+          ? workName(entry['workId'].toString())
+          : 'Obra sin información histórica');
+
+  String hoursMachineName(Map<String, dynamic> entry) =>
+      entry['machineLabel']?.toString() ??
+      machineName(entry['machineId']?.toString());
 
   String workName(String? id) {
     final work = workById(id);

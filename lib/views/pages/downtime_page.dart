@@ -14,12 +14,13 @@ class DowntimePage extends StatefulWidget {
 
 class _DowntimePageState extends State<DowntimePage> {
   GyjController get store => widget.store;
-  bool _activeOnly = false;
+  bool _active = true;
 
   Future<void> _start(BuildContext context) async {
     final stopped = store
         .rows('downtimes')
         .where((entry) {
+          if (entry['workGenerated'] == true) return entry['end'] == null;
           if (entry['end'] == null) return true;
           final start = DateTime.tryParse(entry['start'].toString());
           final limaDate = start
@@ -34,7 +35,8 @@ class _DowntimePageState extends State<DowntimePage> {
         .toSet();
     final machineOptions = {
       for (final machine in store.rows('machines'))
-        if (!stopped.contains(machine['id'].toString()) &&
+        if ((!store.isOperator || machine['workId'] != null) &&
+            !stopped.contains(machine['id'].toString()) &&
             machine['status'] == 'Operativa')
           machine['id'].toString(): '${machine['code']} · ${machine['name']}',
     };
@@ -109,7 +111,7 @@ class _DowntimePageState extends State<DowntimePage> {
       animation: store,
       builder: (context, _) {
         final entries = store.rows('downtimes')
-            .where((entry) => !_activeOnly || entry['end'] == null)
+            .where((entry) => (entry['end'] == null) == _active)
             .toList()
           ..sort((a, b) => compareRecentDates(a['start'], b['start']));
         return ListView(
@@ -120,18 +122,19 @@ class _DowntimePageState extends State<DowntimePage> {
               subtitle: 'Registra inicio, motivo y fin',
             ),
             const SizedBox(height: 12),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: FilterChip(
-                label: const Text('Solo máquinas detenidas'),
-                selected: _activeOnly,
-                onSelected: (value) => setState(() => _activeOnly = value),
-              ),
+            SegmentedButton<bool>(
+              segments: const [
+                ButtonSegment(value: true, label: Text('Detenidas')),
+                ButtonSegment(value: false, label: Text('Finalizadas')),
+              ],
+              selected: {_active},
+              onSelectionChanged: (selection) => setState(() => _active = selection.single),
             ),
+            const SizedBox(height: 12),
             if (entries.isEmpty)
-              EmptyState(text: _activeOnly
+              EmptyState(text: _active
                   ? 'No hay paradas activas.'
-                  : 'No hay paradas registradas.'),
+                  : 'No hay paradas finalizadas.'),
             for (final entry in entries)
               Padding(
                 padding: const EdgeInsets.only(bottom: 10),
@@ -187,7 +190,8 @@ class _DowntimePageState extends State<DowntimePage> {
                             ),
                           ),
                         if (entry['end'] == null &&
-                            entry['maintenanceGenerated'] != true)
+                            entry['maintenanceGenerated'] != true &&
+                            entry['workGenerated'] != true)
                           Align(
                             alignment: Alignment.centerRight,
                             child: FilledButton.tonalIcon(

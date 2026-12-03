@@ -198,15 +198,20 @@ Future<bool> executeStoreAction(
   }
 }
 
+typedef RecordLeadingFields = Widget Function(
+  void Function(String key, Object? value) setValue,
+);
+
 Future<Map<String, dynamic>?> showRecordDialog(BuildContext context,
     {required String title,
     required List<FormFieldSpec> fields,
-    Map<String, dynamic>? initial}) {
+    Map<String, dynamic>? initial,
+    RecordLeadingFields? leadingFields}) {
   return showDialog<Map<String, dynamic>>(
     context: context,
     barrierDismissible: false,
     builder: (context) => RecordDialog(
-        title: title, fields: fields, initial: initial ?? const {}),
+        title: title, fields: fields, initial: initial ?? const {}, leadingFields: leadingFields),
   );
 }
 
@@ -215,10 +220,11 @@ class RecordDialog extends StatefulWidget {
       {super.key,
       required this.title,
       required this.fields,
-      required this.initial});
+      required this.initial, this.leadingFields});
   final String title;
   final List<FormFieldSpec> fields;
   final Map<String, dynamic> initial;
+  final RecordLeadingFields? leadingFields;
   @override
   State<RecordDialog> createState() => _RecordDialogState();
 }
@@ -227,6 +233,7 @@ class _RecordDialogState extends State<RecordDialog> {
   final _formKey = GlobalKey<FormState>();
   final Map<String, TextEditingController> _controllers = {};
   final Map<String, String?> _values = {};
+  final Map<String, Object?> _additionalValues = {};
 
   @override
   void initState() {
@@ -257,7 +264,7 @@ class _RecordDialogState extends State<RecordDialog> {
 
   void _save() {
     if (!_formKey.currentState!.validate()) return;
-    final result = <String, dynamic>{};
+    final result = <String, dynamic>{..._additionalValues};
     for (final field in widget.fields) {
       if (field.readOnly) continue;
       if (field.type == FieldType.dropdown) {
@@ -285,6 +292,8 @@ class _RecordDialogState extends State<RecordDialog> {
             key: _formKey,
             child: SingleChildScrollView(
               child: Column(mainAxisSize: MainAxisSize.min, children: [
+                if (widget.leadingFields case final build?)
+                  build((key, value) => _additionalValues[key] = value),
                 for (final field in widget.fields) ...[
                   const SizedBox(height: 10),
                   if (field.type == FieldType.dropdown)
@@ -435,6 +444,9 @@ String numberText(dynamic value) {
       ? number.toInt().toString()
       : number.toStringAsFixed(1);
 }
+
+String preciseHours(Object? value) =>
+    toDouble(value).toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
 
 String formatDateTime(dynamic value) {
   if (value == null) return 'No registrado';

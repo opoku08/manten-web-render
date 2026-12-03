@@ -23,7 +23,7 @@ class HoursPage extends StatelessWidget {
         if (machine['status'] == 'Operativa')
           machine['id'].toString(): '${machine['code']} · ${machine['name']}',
     };
-    if (machineOptions.isEmpty) {
+    if (row == null && machineOptions.isEmpty) {
       showInfo(
         context,
         'No hay máquinas operativas disponibles para registrar horas.',
@@ -34,14 +34,16 @@ class HoursPage extends StatelessWidget {
       context,
       title: row == null ? 'Registrar horas de uso' : 'Editar horas de uso',
       initial: row,
+      leadingFields: row == null
+          ? (setValue) => _HourWorkFields(
+                store: store,
+                machines: machineOptions,
+                setValue: setValue,
+              )
+          : (_) => Text(
+                '${store.hoursMachineName(row)}\nObra: ${store.hoursWorkName(row)}',
+              ),
       fields: [
-        FormFieldSpec(
-          'machineId',
-          'Máquina',
-          type: FieldType.dropdown,
-          options: machineOptions,
-          required: true,
-        ),
         FormFieldSpec(
           'date',
           'Fecha (AAAA-MM-DD)',
@@ -79,7 +81,7 @@ class HoursPage extends StatelessWidget {
       showInfo(context, 'Ingresa entre 0,01 y 9 horas.');
       return;
     }
-    final machineId = values['machineId'];
+    final machineId = values['machineId'] ?? row?['machineId'];
     final alreadyUsed = store
         .rows('hours')
         .where(
@@ -177,7 +179,7 @@ class HoursPage extends StatelessWidget {
     (String, String) key,
     List<Map<String, dynamic>> logs,
   ) {
-    final (date, machineId) = key;
+    final (date, _) = key;
     final total = logs.fold(0, (sum, log) => sum + _hundredths(log['value']));
     final remaining = (_dailyLimit - total).clamp(0, _dailyLimit);
     return Padding(
@@ -188,7 +190,7 @@ class HoursPage extends StatelessWidget {
             ListTile(
               leading: const Icon(Icons.history, color: primaryBlue),
               title: Text(
-                store.machineName(machineId),
+                store.hoursMachineName(logs.first),
                 style: const TextStyle(fontWeight: FontWeight.w700),
               ),
               subtitle: Text(
@@ -202,8 +204,7 @@ class HoursPage extends StatelessWidget {
                   log['recordedBy']?.toString() ?? 'Autor no registrado',
                 ),
                 subtitle: Text([
-                  log['workAtRegistration']?.toString() ??
-                      'Obra sin información histórica',
+                  'Obra: ${store.hoursWorkName(log)}',
                   if (log['notes']?.toString().trim().isNotEmpty ?? false)
                     log['notes'].toString(),
                 ].join('\n')),
@@ -218,6 +219,69 @@ class HoursPage extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _HourWorkFields extends StatefulWidget {
+  const _HourWorkFields({
+    required this.store,
+    required this.machines,
+    required this.setValue,
+  });
+  final GyjController store;
+  final Map<String, String> machines;
+  final void Function(String, Object?) setValue;
+
+  @override
+  State<_HourWorkFields> createState() => _HourWorkFieldsState();
+}
+
+class _HourWorkFieldsState extends State<_HourWorkFields> {
+  String? machineId;
+
+  @override
+  Widget build(BuildContext context) {
+    final assigned = widget.store.machineById(machineId)?['workId']?.toString();
+    final works = widget.store.rows('works').where(widget.store.isAssignableWork);
+    return Column(
+      children: [
+        DropdownButtonFormField<String>(
+          isExpanded: true,
+          decoration: const InputDecoration(labelText: 'Máquina'),
+          items: [
+            for (final machine in widget.machines.entries)
+              DropdownMenuItem(value: machine.key, child: Text(machine.value, overflow: TextOverflow.ellipsis)),
+          ],
+          validator: (value) => value == null ? 'Selecciona una máquina' : null,
+          onChanged: (value) {
+            setState(() => machineId = value);
+            widget.setValue('machineId', value);
+            widget.setValue('workId', widget.store.machineById(value)?['workId']);
+          },
+        ),
+        const SizedBox(height: 10),
+        if (assigned != null || machineId == null)
+          InputDecorator(
+            decoration: const InputDecoration(labelText: 'Obra'),
+            child: Text(assigned == null ? 'Selecciona una máquina' : widget.store.workName(assigned)),
+          )
+        else
+          DropdownButtonFormField<String>(
+            key: ValueKey(machineId),
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'Obra'),
+            items: [
+              for (final work in works)
+                DropdownMenuItem(
+                  value: work['id'].toString(),
+                  child: Text(widget.store.workName(work['id'].toString()), overflow: TextOverflow.ellipsis),
+                ),
+            ],
+            validator: (value) => value == null ? 'Selecciona una obra activa' : null,
+            onChanged: (value) => widget.setValue('workId', value),
+          ),
+      ],
     );
   }
 }

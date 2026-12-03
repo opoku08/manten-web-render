@@ -112,6 +112,7 @@ Deno.serve(async (request) => {
       return respond({ error: 'Esta máquina ya tiene una parada abierta.' }, 409);
     }
     if (code === '23505') return respond({ error: 'Ya existe un registro con ese código o usuario.' }, 409);
+    if (code === '40P01' || code === '40001') return respond({ error: 'El registro cambió durante la operación. Actualiza y vuelve a intentar.' }, 409);
     if (code === '23503') return respond({ error: 'El registro está relacionado con otros datos.' }, 409);
     if (code === '23514' || code === '22P02') return respond({ error: 'Los datos no cumplen las reglas del registro.' }, 400);
     console.error('Error de MANTEN:', code ?? 'interno');

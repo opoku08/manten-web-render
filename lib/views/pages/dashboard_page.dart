@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../controllers/gyj_controller.dart';
 import '../../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
+import 'maintenance_page.dart';
 
 class DashboardPage extends StatelessWidget {
   const DashboardPage({
@@ -23,7 +24,7 @@ class DashboardPage extends StatelessWidget {
     builder: (context, _) {
       final machines = store.rows('machines');
       final works = store.rows('works');
-      final due = machines.where(store.needsMaintenance).length;
+      final due = machines.where(store.needsMaintenance).toList();
       final upcoming = store
           .rows('maintenance')
           .where((r) => r['status'] == 'Programado')
@@ -92,20 +93,28 @@ class DashboardPage extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 20),
-          if (!store.isOperator && due > 0)
+          if (store.canOpenModule('maintenance') && due.isNotEmpty)
             Card(
-              child: ListTile(
+              child: ExpansionTile(
                 leading: const Icon(Icons.warning_amber_rounded),
-                title: Text(
-                  due == 1
-                      ? '1 máquina requiere revisión'
-                      : '$due máquinas requieren revisión',
-                ),
-                subtitle: Text(
-                  'Alcanzaron ${store.maintenanceThreshold} horas de uso.',
-                ),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => onOpen('machines'),
+                title: Text('Avisos de mantenimiento (${due.length})'),
+                subtitle: Text('Umbral: ${store.maintenanceThreshold} horas de uso.'),
+                children: [
+                  for (final machine in due)
+                    ListTile(
+                      title: Text(store.machineName(machine['id'].toString())),
+                      subtitle: Text('${numberText(machine['hours'])} h acumuladas'),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => MaintenancePage(
+                            store: store,
+                            initialMachineId: machine['id'].toString(),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
               ),
             ),
           const SectionHeading(title: 'Resumen'),

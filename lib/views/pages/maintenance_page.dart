@@ -4,9 +4,20 @@ import '../../controllers/gyj_controller.dart';
 import '../../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
 
-class MaintenancePage extends StatelessWidget {
-  const MaintenancePage({super.key, required this.store});
+class MaintenancePage extends StatefulWidget {
+  const MaintenancePage({super.key, required this.store, this.initialMachineId});
+
   final GyjController store;
+  final String? initialMachineId;
+
+  @override
+  State<MaintenancePage> createState() => _MaintenancePageState();
+}
+
+class _MaintenancePageState extends State<MaintenancePage> {
+  GyjController get store => widget.store;
+  late String? _machineId = widget.initialMachineId;
+  bool _completedOnly = false;
 
   Future<void> _edit(
     BuildContext context, {
@@ -25,7 +36,9 @@ class MaintenancePage extends StatelessWidget {
       title: record == null
           ? 'Registrar mantenimiento'
           : 'Editar mantenimiento',
-      initial: record,
+      initial: record ?? (machineOptions.containsKey(_machineId)
+          ? {'machineId': _machineId}
+          : null),
       fields: [
         FormFieldSpec(
           'machineId',
@@ -147,8 +160,20 @@ class MaintenancePage extends StatelessWidget {
     body: AnimatedBuilder(
       animation: store,
       builder: (context, _) {
-        final entries = store.rows('maintenance')
-          ..sort((a, b) => compareRecentDates(a['date'], b['date']));
+        final machines = store.rows('machines');
+        final selectedMachine = machines.any(
+          (machine) => machine['id']?.toString() == _machineId,
+        ) ? _machineId : null;
+        final entries = store.rows('maintenance').where(
+          (row) =>
+              (selectedMachine == null ||
+                  row['machineId']?.toString() == selectedMachine) &&
+              (!_completedOnly || row['status'] == 'Realizado'),
+        ).toList()
+          ..sort((a, b) => compareRecentDates(
+            a['completedDate'] ?? a['date'],
+            b['completedDate'] ?? b['date'],
+          ));
         return ListView(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
           children: [
@@ -157,8 +182,30 @@ class MaintenancePage extends StatelessWidget {
               subtitle: 'Fechas, tipo y responsable',
             ),
             const SizedBox(height: 12),
+            DropdownButton<String>(
+              isExpanded: true,
+              value: selectedMachine ?? '',
+              items: [
+                const DropdownMenuItem(value: '', child: Text('Todas las máquinas')),
+                for (final machine in machines)
+                  DropdownMenuItem(
+                    value: machine['id'].toString(),
+                    child: Text(store.machineName(machine['id'].toString())),
+                  ),
+              ],
+              onChanged: (value) => setState(() => _machineId = value),
+            ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: FilterChip(
+                label: const Text('Solo realizados'),
+                selected: _completedOnly,
+                onSelected: (value) => setState(() => _completedOnly = value),
+              ),
+            ),
+            const SizedBox(height: 12),
             if (entries.isEmpty)
-              const EmptyState(text: 'No hay mantenimientos registrados.'),
+              const EmptyState(text: 'No hay mantenimientos para esta selección.'),
             for (final entry in entries)
               Padding(
                 padding: const EdgeInsets.only(bottom: 10),

@@ -34,6 +34,12 @@ class HoursPage extends StatelessWidget {
       context,
       title: row == null ? 'Registrar horas de uso' : 'Editar horas de uso',
       initial: row,
+      canSave: row == null
+          ? (values) => values['machineId'] != null &&
+                store.isAssignableWork(
+                  store.workById(values['workId']?.toString()),
+                )
+          : null,
       leadingFields: row == null
           ? (setValue) => _HourWorkFields(
                 store: store,
@@ -243,7 +249,8 @@ class _HourWorkFieldsState extends State<_HourWorkFields> {
   @override
   Widget build(BuildContext context) {
     final assigned = widget.store.machineById(machineId)?['workId']?.toString();
-    final works = widget.store.rows('works').where(widget.store.isAssignableWork);
+    final works =
+        widget.store.rows('works').where(widget.store.isAssignableWork);
     return Column(
       children: [
         DropdownButtonFormField<String>(
@@ -263,14 +270,33 @@ class _HourWorkFieldsState extends State<_HourWorkFields> {
         const SizedBox(height: 10),
         if (assigned != null || machineId == null)
           InputDecorator(
-            decoration: const InputDecoration(labelText: 'Obra'),
-            child: Text(assigned == null ? 'Selecciona una máquina' : widget.store.workName(assigned)),
+            decoration: InputDecoration(
+              labelText: 'Obra',
+              helperText: assigned != null &&
+                      !widget.store.isAssignableWork(
+                        widget.store.workById(assigned),
+                      )
+                  ? 'La obra asignada no admite registros de horas.'
+                  : null,
+              helperMaxLines: 2,
+            ),
+            child: Text(
+              assigned == null
+                  ? 'Selecciona una máquina'
+                  : widget.store.workName(assigned),
+            ),
           )
         else
           DropdownButtonFormField<String>(
             key: ValueKey(machineId),
             isExpanded: true,
-            decoration: const InputDecoration(labelText: 'Obra'),
+            decoration: InputDecoration(
+              labelText: 'Obra',
+              helperText: works.isEmpty
+                  ? 'No hay obras disponibles para registrar horas.'
+                  : 'Selecciona la obra donde se utilizó la máquina.',
+              helperMaxLines: 2,
+            ),
             items: [
               for (final work in works)
                 DropdownMenuItem(
@@ -279,7 +305,9 @@ class _HourWorkFieldsState extends State<_HourWorkFields> {
                 ),
             ],
             validator: (value) => value == null ? 'Selecciona una obra activa' : null,
-            onChanged: (value) => widget.setValue('workId', value),
+            onChanged: works.isEmpty
+                ? null
+                : (value) => widget.setValue('workId', value),
           ),
       ],
     );

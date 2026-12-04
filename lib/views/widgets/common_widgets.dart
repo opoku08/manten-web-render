@@ -206,12 +206,17 @@ Future<Map<String, dynamic>?> showRecordDialog(BuildContext context,
     {required String title,
     required List<FormFieldSpec> fields,
     Map<String, dynamic>? initial,
-    RecordLeadingFields? leadingFields}) {
+    RecordLeadingFields? leadingFields,
+    bool Function(Map<String, Object?>)? canSave}) {
   return showDialog<Map<String, dynamic>>(
     context: context,
     barrierDismissible: false,
     builder: (context) => RecordDialog(
-        title: title, fields: fields, initial: initial ?? const {}, leadingFields: leadingFields),
+        title: title,
+        fields: fields,
+        initial: initial ?? const {},
+        leadingFields: leadingFields,
+        canSave: canSave),
   );
 }
 
@@ -220,11 +225,14 @@ class RecordDialog extends StatefulWidget {
       {super.key,
       required this.title,
       required this.fields,
-      required this.initial, this.leadingFields});
+      required this.initial,
+      this.leadingFields,
+      this.canSave});
   final String title;
   final List<FormFieldSpec> fields;
   final Map<String, dynamic> initial;
   final RecordLeadingFields? leadingFields;
+  final bool Function(Map<String, Object?>)? canSave;
   @override
   State<RecordDialog> createState() => _RecordDialogState();
 }
@@ -234,6 +242,16 @@ class _RecordDialogState extends State<RecordDialog> {
   final Map<String, TextEditingController> _controllers = {};
   final Map<String, String?> _values = {};
   final Map<String, Object?> _additionalValues = {};
+
+  bool get _canSave => widget.canSave?.call(_additionalValues) ?? true;
+
+  void _setAdditionalValue(String key, Object? value) {
+    if (widget.canSave == null) {
+      _additionalValues[key] = value;
+    } else {
+      setState(() => _additionalValues[key] = value);
+    }
+  }
 
   @override
   void initState() {
@@ -263,7 +281,7 @@ class _RecordDialogState extends State<RecordDialog> {
   }
 
   void _save() {
-    if (!_formKey.currentState!.validate()) return;
+    if (!_canSave || !_formKey.currentState!.validate()) return;
     final result = <String, dynamic>{..._additionalValues};
     for (final field in widget.fields) {
       if (field.readOnly) continue;
@@ -293,7 +311,7 @@ class _RecordDialogState extends State<RecordDialog> {
             child: SingleChildScrollView(
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 if (widget.leadingFields case final build?)
-                  build((key, value) => _additionalValues[key] = value),
+                  build(_setAdditionalValue),
                 for (final field in widget.fields) ...[
                   const SizedBox(height: 10),
                   if (field.type == FieldType.dropdown)
@@ -408,7 +426,7 @@ class _RecordDialogState extends State<RecordDialog> {
               onPressed: () => Navigator.of(context).pop(),
               child: const Text('Cancelar')),
           FilledButton.icon(
-              onPressed: _save,
+              onPressed: _canSave ? _save : null,
               icon: const Icon(Icons.save_outlined),
               label: const Text('Guardar')),
         ],

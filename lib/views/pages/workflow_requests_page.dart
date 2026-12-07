@@ -405,8 +405,8 @@ class _WorkflowRequestsPageState extends State<WorkflowRequestsPage> {
     );
   }
   DateTime _nextBusinessDate(DateTime date) {
-    var candidate = DateTime(date.year, date.month, date.day);
-    if (candidate.weekday == DateTime.sunday) {
+    var candidate = DateTime(date.year, date.month, date.day).add(const Duration(days: 1));
+    while (candidate.weekday == DateTime.sunday) {
       candidate = candidate.add(const Duration(days: 1));
     }
     return candidate;

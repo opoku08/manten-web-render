@@ -92,7 +92,7 @@ Deno.serve(async (request) => {
       if (response) return response;
       if (path === '/auth/me' && method === 'GET') return getCurrentUser(req, res);
       if (path === '/auth/logout' && method === 'POST') return await logout(req, res, next);
-      const workflowMatch = /^\\/workflowRequests(?:\\/([A-Za-z0-9-]+))?$/.exec(path);
+      const workflowMatch = /^\/workflowRequests(?:\/([A-Za-z0-9-]+))?$/.exec(path);
       if (workflowMatch) {
         const id = workflowMatch[1];
         if (method === 'GET' && !id) return await getWorkflowRequests(req, res, next);

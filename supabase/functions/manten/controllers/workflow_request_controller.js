@@ -4,6 +4,24 @@ import { InputError, isUuid } from '../models/resource_model.js';
 const uuid = (value) => isUuid(value);
 const text = (value, max = 500) => typeof value === 'string' ? value.trim().slice(0, max) : '';
 
+function limaShiftTime(date) {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/Lima',
+    weekday: 'short',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(date).map(({ type, value }) => [type, value]));
+  return {
+    day: parts.year + '-' + parts.month + '-' + parts.day,
+    weekday: parts.weekday,
+    minutes: Number(parts.hour) * 60 + Number(parts.minute),
+  };
+}
+
 export async function getWorkflowRequests(req, res, next) {
   try {
     const { id, role } = req.user;
@@ -58,11 +76,20 @@ export async function createWorkflowRequest(req, res, next) {
       if (type !== 'return' && !uuid(requestedMachineId)) throw new InputError('Selecciona una máquina operativa.');
       if (type === 'replacement' && !uuid(currentMachineId)) throw new InputError('Selecciona la máquina que deseas cambiar.');
       if (type !== 'return') {
-        if (!['mañana', 'tarde', 'noche'].includes(shiftName) ||
+        if (!['mañana', 'tarde'].includes(shiftName) ||
             !scheduledStart || !Number.isFinite(scheduledStart.getTime()) ||
             !scheduledEnd || !Number.isFinite(scheduledEnd.getTime()) ||
-            scheduledEnd <= scheduledStart || scheduledEnd - scheduledStart > 24 * 60 * 60 * 1000) {
-          throw new InputError('Selecciona el turno y un horario válido de hasta 24 horas.');
+            scheduledEnd <= scheduledStart) {
+          throw new InputError('Selecciona mañana o tarde y un horario válido.');
+        }
+        const start = limaShiftTime(scheduledStart);
+        const end = limaShiftTime(scheduledEnd);
+        const [windowStart, windowEnd] = shiftName === 'mañana' ? [420, 720] : [720, 1020];
+        if (start.weekday === 'Sun' || start.day !== end.day ||
+            start.minutes < windowStart || end.minutes > windowEnd) {
+          throw new InputError(shiftName === 'mañana'
+            ? 'El turno mañana es de lunes a sábado, entre 07:00 y 12:00.'
+            : 'El turno tarde es de lunes a sábado, entre 12:00 y 17:00.');
         }
         if (scheduledEnd <= new Date()) throw new InputError('El horario de la reserva ya terminó.');
       }

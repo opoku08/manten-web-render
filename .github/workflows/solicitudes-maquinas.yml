@@ -1,0 +1,45 @@
+name: Verificar solicitudes MANTEN
+on:
+  push:
+    branches:
+      - feature/solicitudes-maquinas
+  pull_request:
+    branches:
+      - main
+permissions:
+  contents: write
+concurrency:
+  group: manten-solicitudes-maquinas
+  cancel-in-progress: true
+jobs:
+  flutter:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      FLUTTER_SUPPRESS_ANALYTICS: "true"
+      NO_GCE_CHECK: "true"
+      CI: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar Flutter estable
+        run: |
+          git clone --depth 1 --branch stable https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Analizar y probar
+        run: |
+          flutter --version
+          flutter pub get
+          flutter analyze --no-pub
+          flutter test --reporter expanded
+      - name: Compilar versión web
+        run: flutter build web --release
+      - name: Publicar artefactos web compilados en la rama
+        if: github.event_name == 'push'
+        run: |
+          rsync -a --delete --exclude='/flutter_service_worker.js' build/web/ public/
+          git add public/
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Build MANTEN solicitudes web"
+          git push origin HEAD:refs/heads/feature/solicitudes-maquinas

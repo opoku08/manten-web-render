@@ -1,6 +1,8 @@
 import '../models/api_exception.dart';
 import '../theme/app_theme.dart';
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../controllers/gyj_controller.dart';
@@ -13,6 +15,7 @@ import 'pages/maintenance_page.dart';
 import 'pages/more_page.dart';
 import 'pages/parts_page.dart';
 import 'pages/works_page.dart';
+import 'pages/workflow_requests_page.dart';
 
 class HomeShell extends StatefulWidget {
   const HomeShell({
@@ -36,6 +39,23 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell> {
   int _selectedIndex = 0;
   bool _signingOut = false;
+  Timer? _requestRefreshTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _requestRefreshTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted && widget.store.currentUser != null) {
+        widget.store.refresh().catchError((_) {});
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _requestRefreshTimer?.cancel();
+    super.dispose();
+  }
 
   Future<void> _logout() async {
     setState(() => _signingOut = true);
@@ -66,6 +86,7 @@ class _HomeShellState extends State<HomeShell> {
       'downtimes' => DowntimePage(store: widget.store),
       'parts' => PartsPage(store: widget.store),
       'admin' => AdminPage(store: widget.store),
+      'workflowRequests' => WorkflowRequestsPage(store: widget.store),
       _ => const SizedBox.shrink(),
     };
     Navigator.of(context).push(
@@ -107,7 +128,9 @@ class _HomeShellState extends State<HomeShell> {
       MorePage(store: widget.store, onOpen: _openPage),
     ];
     return Scaffold(
-      appBar: AppBar(
+      appBar: AnimatedBuilder(
+        animation: widget.store,
+        builder: (context, _) => AppBar(
         leading: _selectedIndex == 0
             ? null
             : BackButton(onPressed: () => setState(() => _selectedIndex = 0)),
@@ -128,6 +151,16 @@ class _HomeShellState extends State<HomeShell> {
           ],
         ),
         actions: [
+          if (widget.store.pendingWorkflowRequests > 0)
+            Padding(
+              padding: const EdgeInsets.only(right: 4),
+              child: Center(
+                child: Badge(
+                  label: Text('${widget.store.pendingWorkflowRequests}'),
+                  child: const Icon(Icons.notifications_active_outlined),
+                ),
+              ),
+            ),
           ThemeToggle(onPressed: widget.onThemeChanged),
           IconButton(
             tooltip: 'Cerrar sesión',
@@ -136,6 +169,7 @@ class _HomeShellState extends State<HomeShell> {
           ),
           const SizedBox(width: 4),
         ],
+      ),
       ),
       body: Center(
         child: ConstrainedBox(

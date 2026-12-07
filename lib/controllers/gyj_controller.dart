@@ -16,6 +16,7 @@ class GyjController extends ChangeNotifier {
     'downtimes',
     'partUses',
     'requests',
+    'workflowRequests',
     'settings',
   ];
   final GyjApi _api;
@@ -55,6 +56,7 @@ class GyjController extends ChangeNotifier {
     'works' || 'machines' || 'hours' || 'downtimes' => currentUser != null,
     'maintenance' || 'parts' => canEditCatalog,
     'admin' => canManageUsers,
+    'workflowRequests' => currentUser != null,
     _ => false,
   };
 
@@ -187,6 +189,37 @@ class GyjController extends ChangeNotifier {
         .map((row) => Map<String, dynamic>.from(row as Map))
         .toList();
   }
+
+  Future<void> createWorkflowRequest(Map<String, dynamic> body) async {
+    await _request('POST', '/workflowRequests', body: body);
+    _tables['workflowRequests'] = await _loadTable('workflowRequests');
+    notifyListeners();
+  }
+
+  Future<void> reviewWorkflowRequest(
+    String id, {
+    required String status,
+    required String response,
+  }) async {
+    await _request(
+      'PATCH',
+      '/workflowRequests/${Uri.encodeComponent(id)}',
+      body: {'status': status, 'response': response},
+    );
+    _tables['workflowRequests'] = await _loadTable('workflowRequests');
+    _tables['machines'] = await _loadTable('machines');
+    notifyListeners();
+  }
+
+  Future<void> deleteWorkflowRequest(String id) async {
+    await _request('DELETE', '/workflowRequests/${Uri.encodeComponent(id)}');
+    _tables['workflowRequests'] = await _loadTable('workflowRequests');
+    notifyListeners();
+  }
+
+  int get pendingWorkflowRequests => rows('workflowRequests')
+      .where((row) => row['status'] == 'pending')
+      .length;
 
   Future<List<Map<String, dynamic>>> loadAudit() => _loadTable('audit');
 

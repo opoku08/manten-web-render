@@ -10,7 +10,9 @@ class MorePage extends StatelessWidget {
   final ValueChanged<String> onOpen;
   bool get _canManageUsers => store.canManageUsers;
   @override
-  Widget build(BuildContext context) => ListView(
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: store,
+    builder: (context, _) => ListView(
     padding: const EdgeInsets.all(16),
     children: [
       const SectionHeading(
@@ -18,6 +20,14 @@ class MorePage extends StatelessWidget {
         subtitle: 'Herramientas de seguimiento',
       ),
       const SizedBox(height: 12),
+      MenuTile(
+        icon: Icons.notifications_active_outlined,
+        title: 'Solicitudes',
+        subtitle: store.pendingWorkflowRequests > 0
+            ? '${store.pendingWorkflowRequests} pendientes · revisar y dar seguimiento'
+            : 'Crear solicitudes y consultar su estado',
+        onTap: () => onOpen('workflowRequests'),
+      ),
       MenuTile(
         icon: Icons.timer_outlined,
         title: 'Horas de uso',
@@ -85,5 +95,6 @@ class MorePage extends StatelessWidget {
         ),
       ),
     ],
+  ),
   );
 }

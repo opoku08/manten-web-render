@@ -19,6 +19,14 @@ class MorePage extends StatelessWidget {
       ),
       const SizedBox(height: 12),
       MenuTile(
+        icon: Icons.notifications_active_outlined,
+        title: 'Solicitudes',
+        subtitle: store.pendingWorkflowRequests > 0
+            ? '${store.pendingWorkflowRequests} pendientes · revisar y dar seguimiento'
+            : 'Crear solicitudes y consultar su estado',
+        onTap: () => onOpen('workflowRequests'),
+      ),
+      MenuTile(
         icon: Icons.timer_outlined,
         title: 'Horas de uso',
         subtitle: 'Registros y acumulados',

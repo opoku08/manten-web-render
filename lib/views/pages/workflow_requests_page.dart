@@ -55,9 +55,9 @@ class _WorkflowRequestsPageState extends State<WorkflowRequestsPage> {
     final formKey = GlobalKey<FormState>();
     final subject = TextEditingController();
     final justification = TextEditingController();
-    DateTime bookingDate = DateTime.now();
+    DateTime bookingDate = _nextBusinessDate(DateTime.now());
     TimeOfDay startTime = const TimeOfDay(hour: 7, minute: 0);
-    TimeOfDay endTime = const TimeOfDay(hour: 15, minute: 0);
+    TimeOfDay endTime = const TimeOfDay(hour: 12, minute: 0);
     String shiftName = 'mañana';
     final response = await showDialog<Map<String, dynamic>>(
       context: context,
@@ -169,9 +169,17 @@ class _WorkflowRequestsPageState extends State<WorkflowRequestsPage> {
                               items: const [
                                 DropdownMenuItem(value: 'mañana', child: Text('Mañana')),
                                 DropdownMenuItem(value: 'tarde', child: Text('Tarde')),
-                                DropdownMenuItem(value: 'noche', child: Text('Noche')),
+
                               ],
-                              onChanged: (value) => setDialogState(() => shiftName = value!),
+                              onChanged: (value) => setDialogState(() {
+                                shiftName = value!;
+                                startTime = shiftName == 'mañana'
+                                    ? const TimeOfDay(hour: 7, minute: 0)
+                                    : const TimeOfDay(hour: 12, minute: 0);
+                                endTime = shiftName == 'mañana'
+                                    ? const TimeOfDay(hour: 12, minute: 0)
+                                    : const TimeOfDay(hour: 17, minute: 0);
+                              }),
                             ),
                             const SizedBox(height: 8),
                             ListTile(
@@ -185,6 +193,7 @@ class _WorkflowRequestsPageState extends State<WorkflowRequestsPage> {
                                   initialDate: bookingDate,
                                   firstDate: DateTime.now(),
                                   lastDate: DateTime.now().add(const Duration(days: 180)),
+                                  selectableDayPredicate: (date) => date.weekday != DateTime.sunday,
                                 );
                                 if (date != null) setDialogState(() => bookingDate = date);
                               },
@@ -261,8 +270,22 @@ class _WorkflowRequestsPageState extends State<WorkflowRequestsPage> {
                           startTime.hour, startTime.minute);
                       scheduledEnd = DateTime(bookingDate.year, bookingDate.month, bookingDate.day,
                           endTime.hour, endTime.minute);
-                      if (!scheduledEnd.isAfter(scheduledStart)) {
-                        scheduledEnd = scheduledEnd.add(const Duration(days: 1));
+                      final startMinute = startTime.hour * 60 + startTime.minute;
+                      final endMinute = endTime.hour * 60 + endTime.minute;
+                      final shiftStart = shiftName == 'mañana' ? 7 * 60 : 12 * 60;
+                      final shiftEnd = shiftName == 'mañana' ? 12 * 60 : 17 * 60;
+                      if (bookingDate.weekday == DateTime.sunday ||
+                          startMinute < shiftStart || endMinute > shiftEnd ||
+                          !scheduledEnd.isAfter(scheduledStart) ||
+                          scheduledStart.isBefore(DateTime.now())) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text(
+                            shiftName == 'mañana'
+                                ? 'El turno mañana es de lunes a sábado, entre 07:00 y 12:00.'
+                                : 'El turno tarde es de lunes a sábado, entre 12:00 y 17:00.',
+                          )),
+                        );
+                        return;
                       }
                       if (scheduledEnd.difference(scheduledStart) > const Duration(hours: 24) ||
                           scheduledEnd.isBefore(DateTime.now())) {
@@ -380,6 +403,13 @@ class _WorkflowRequestsPageState extends State<WorkflowRequestsPage> {
       () => store.returnWorkflowRequest(row['id'].toString()),
       'Devolución registrada. La máquina ya está disponible para otra reserva.',
     );
+  }
+  DateTime _nextBusinessDate(DateTime date) {
+    var candidate = DateTime(date.year, date.month, date.day);
+    if (candidate.weekday == DateTime.sunday) {
+      candidate = candidate.add(const Duration(days: 1));
+    }
+    return candidate;
   }
 
   String _dateLabel(DateTime date) =>

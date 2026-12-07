@@ -10,7 +10,9 @@ class MorePage extends StatelessWidget {
   final ValueChanged<String> onOpen;
   bool get _canManageUsers => store.canManageUsers;
   @override
-  Widget build(BuildContext context) => ListView(
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: store,
+    builder: (context, _) => ListView(
     padding: const EdgeInsets.all(16),
     children: [
       const SectionHeading(
@@ -93,5 +95,6 @@ class MorePage extends StatelessWidget {
         ),
       ),
     ],
+  ),
   );
 }

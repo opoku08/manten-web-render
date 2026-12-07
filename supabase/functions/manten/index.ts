@@ -4,6 +4,7 @@ import { getResources, createResource, updateResource, deleteResource } from './
 import { authenticate } from './middleware/authenticate.js';
 import { authorizeResource } from './middleware/authorize.js';
 import { InputError } from './models/resource_model.js';
+import { getWorkflowRequests, createWorkflowRequest, reviewWorkflowRequest, deleteWorkflowRequest } from './controllers/workflow_request_controller.js';
 
 const baseHeaders = {
   'Cache-Control': 'no-store',
@@ -91,6 +92,24 @@ Deno.serve(async (request) => {
       if (response) return response;
       if (path === '/auth/me' && method === 'GET') return getCurrentUser(req, res);
       if (path === '/auth/logout' && method === 'POST') return await logout(req, res, next);
+      const workflowMatch = /^\\/workflowRequests(?:\\/([A-Za-z0-9-]+))?$/.exec(path);
+      if (workflowMatch) {
+        const id = workflowMatch[1];
+        if (method === 'GET' && !id) return await getWorkflowRequests(req, res, next);
+        if (method === 'POST' && !id) {
+          Object.assign(req, { body: await json(request) });
+          return await createWorkflowRequest(req, res, next);
+        }
+        if (method === 'PATCH' && id) {
+          Object.assign(req, { params: { id }, body: await json(request) });
+          return await reviewWorkflowRequest(req, res, next);
+        }
+        if (method === 'DELETE' && id) {
+          Object.assign(req, { params: { id } });
+          return await deleteWorkflowRequest(req, res, next);
+        }
+        return respond({ error: 'Método no permitido para solicitudes.' }, 405);
+      }
       const match = /^\/([A-Za-z]+)(?:\/([A-Za-z0-9-]+))?$/.exec(path);
       const hasId = method === 'PATCH' || method === 'DELETE';
       if (!match || !Object.hasOwn(handlers, method) || !!match[2] !== hasId) {

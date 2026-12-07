@@ -167,7 +167,7 @@ export async function reviewWorkflowRequest(req, res, next) {
       } else {
         const available = await db.query("SELECT id FROM machines WHERE id = $1 AND status = 'Operativa' FOR UPDATE", [request.requested_machine_id]);
         if (!available.rows.length) throw new InputError('La máquina solicitada ya no está operativa.', 409);
-        if (request.scheduled_end <= new Date()) throw new InputError('El horario reservado ya terminó; solicita otro turno.');
+        if (!validShiftWindow(request.shift_name, new Date(request.scheduled_start), new Date(request.scheduled_end))) throw new InputError('La solicitud no respeta el horario de la empresa; recházala y solicita otro turno.'); if (request.scheduled_end <= new Date()) throw new InputError('El horario reservado ya terminó; solicita otro turno.');
       }
     }
     if (request.request_kind === 'administrative' && req.user.role !== 'Administrador') {

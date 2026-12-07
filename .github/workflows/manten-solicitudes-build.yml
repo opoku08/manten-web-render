@@ -1,0 +1,36 @@
+name: Compilar y verificar MANTEN solicitudes
+on:
+  push:
+    branches:
+      - main
+permissions:
+  contents: write
+concurrency:
+  group: manten-main-web
+  cancel-in-progress: true
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Instalar dependencias
+        run: flutter pub get
+      - name: Analizar Flutter
+        run: flutter analyze --no-pub
+      - name: Ejecutar pruebas
+        run: flutter test --reporter expanded
+      - name: Compilar Flutter Web
+        run: flutter build web --release
+      - name: Publicar archivos web compilados
+        run: |
+          test -s build/web/main.dart.js
+          cp -a build/web/. public/
+          git add public/
+          if git diff --cached --quiet; then exit 0; fi
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Publicar compilación Flutter Web de MANTEN'
+          git push

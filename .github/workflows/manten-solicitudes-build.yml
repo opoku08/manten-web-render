@@ -34,3 +34,5 @@ jobs:
           if git diff --cached --quiet; then exit 0; fi
           git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Publicar compilación Flutter Web de MANTEN'
           git push
+
+# Build workflow enabled for main branch.

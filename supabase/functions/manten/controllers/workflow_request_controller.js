@@ -14,7 +14,9 @@ export async function getWorkflowRequests(req, res, next) {
         r.reviewed_at, u.name AS requester_name, w.code AS work_code,
         w.name AS work_name, cm.code AS current_machine_code,
         cm.name AS current_machine_name, nm.code AS requested_machine_code,
-        nm.name AS requested_machine_name, reviewer.name AS reviewer_name
+        nm.name AS requested_machine_name, reviewer.name AS reviewer_name,
+        r.shift_name, r.scheduled_start, r.scheduled_end,
+        r.checked_out_at, r.returned_at
       FROM workflow_requests r
       JOIN users u ON u.id = r.requester_id
       LEFT JOIN works w ON w.id = r.work_id
@@ -47,11 +49,23 @@ export async function createWorkflowRequest(req, res, next) {
       const workId = body.workId;
       const currentMachineId = body.currentMachineId || null;
       const requestedMachineId = body.requestedMachineId || null;
+      const shiftName = body.shiftName ? text(body.shiftName, 20) : null;
+      const scheduledStart = body.scheduledStart ? new Date(body.scheduledStart) : null;
+      const scheduledEnd = body.scheduledEnd ? new Date(body.scheduledEnd) : null;
       if (!['additional', 'replacement', 'return'].includes(type)) throw new InputError('Selecciona el tipo de solicitud.');
       if (!uuid(workId)) throw new InputError('Selecciona una obra válida.');
       if (type === 'return' && !uuid(currentMachineId)) throw new InputError('Selecciona la máquina que deseas devolver.');
       if (type !== 'return' && !uuid(requestedMachineId)) throw new InputError('Selecciona una máquina operativa.');
       if (type === 'replacement' && !uuid(currentMachineId)) throw new InputError('Selecciona la máquina que deseas cambiar.');
+      if (type !== 'return') {
+        if (!['mañana', 'tarde', 'noche'].includes(shiftName) ||
+            !scheduledStart || !Number.isFinite(scheduledStart.getTime()) ||
+            !scheduledEnd || !Number.isFinite(scheduledEnd.getTime()) ||
+            scheduledEnd <= scheduledStart || scheduledEnd - scheduledStart > 24 * 60 * 60 * 1000) {
+          throw new InputError('Selecciona el turno y un horario válido de hasta 24 horas.');
+        }
+        if (scheduledEnd <= new Date()) throw new InputError('El horario de la reserva ya terminó.');
+      }
       const work = await pool.query(`
         SELECT w.id FROM works w
         JOIN work_assignments a ON a.work_id = w.id AND a.user_id = $2
@@ -64,23 +78,30 @@ export async function createWorkflowRequest(req, res, next) {
         if (!current.rows.length) throw new InputError('La máquina actual no pertenece a la obra seleccionada.');
       }
       if (requestedMachineId) {
-        const requested = await pool.query("SELECT id FROM machines WHERE id = $1 AND work_id IS NULL AND status = 'Operativa' FOR UPDATE", [requestedMachineId]);
-        if (!requested.rows.length) throw new InputError('La máquina solicitada ya no está disponible u operativa.', 409);
+        const requested = await pool.query("SELECT id FROM machines WHERE id = $1 AND status = 'Operativa' FOR UPDATE", [requestedMachineId]);
+        if (!requested.rows.length) throw new InputError('La máquina solicitada ya no está operativa.', 409);
+        const active = await pool.query(`SELECT id FROM workflow_requests
+          WHERE requested_machine_id = $1 AND request_kind = 'machine'
+            AND request_type IN ('additional','replacement')
+            AND status IN ('pending','approved','checked_out') LIMIT 1`, [requestedMachineId]);
+        if (active.rows.length) throw new InputError('La máquina ya tiene una reserva pendiente de devolución.', 409);
       }
-      values = [req.user.id, req.user.role, kind, type, workId, currentMachineId, requestedMachineId, null, justification];
+      values = [req.user.id, req.user.role, kind, type, workId, currentMachineId, requestedMachineId, null, justification,
+        shiftName, scheduledStart?.toISOString() ?? null, scheduledEnd?.toISOString() ?? null];
     } else {
       if (req.user.role !== 'Ingeniero') throw new InputError('Solo el ingeniero puede enviar solicitudes administrativas.', 403);
       const requestType = text(body.requestType, 40);
       const subject = text(body.subject, 140);
       if (!['create', 'modify', 'delete', 'other'].includes(requestType)) throw new InputError('Selecciona qué necesitas solicitar.');
       if (subject.length < 4) throw new InputError('Describe brevemente qué necesitas.');
-      values = [req.user.id, req.user.role, kind, requestType, null, null, null, subject, justification];
+      values = [req.user.id, req.user.role, kind, requestType, null, null, null, subject, justification, null, null, null];
     }
     const result = await pool.query(`
       INSERT INTO workflow_requests
         (requester_id, requester_role, request_kind, request_type, work_id,
-         current_machine_id, requested_machine_id, subject, justification)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+         current_machine_id, requested_machine_id, subject, justification,
+         shift_name, scheduled_start, scheduled_end)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
       RETURNING *
     `, values, req.user.username);
     return res.status(201).json({ data: result.rows[0] });
@@ -117,12 +138,9 @@ export async function reviewWorkflowRequest(req, res, next) {
         const released = await db.query('UPDATE machines SET work_id = NULL WHERE id = $1 AND work_id = $2 RETURNING id', [request.current_machine_id, request.work_id]);
         if (!released.rows.length) throw new InputError('La máquina ya no está asignada a esta obra.', 409);
       } else {
-        const available = await db.query("UPDATE machines SET work_id = $1 WHERE id = $2 AND work_id IS NULL AND status = 'Operativa' RETURNING id", [request.work_id, request.requested_machine_id]);
-        if (!available.rows.length) throw new InputError('La máquina solicitada ya no está disponible u operativa.', 409);
-        if (request.request_type === 'replacement') {
-          const released = await db.query('UPDATE machines SET work_id = NULL WHERE id = $1 AND work_id = $2 RETURNING id', [request.current_machine_id, request.work_id]);
-          if (!released.rows.length) throw new InputError('La máquina que se cambiará ya no pertenece a la obra.', 409);
-        }
+        const available = await db.query("SELECT id FROM machines WHERE id = $1 AND status = 'Operativa' FOR UPDATE", [request.requested_machine_id]);
+        if (!available.rows.length) throw new InputError('La máquina solicitada ya no está operativa.', 409);
+        if (request.scheduled_end <= new Date()) throw new InputError('El horario reservado ya terminó; solicita otro turno.');
       }
     }
     if (request.request_kind === 'administrative' && req.user.role !== 'Administrador') {
@@ -139,6 +157,40 @@ export async function reviewWorkflowRequest(req, res, next) {
     await db.query('ROLLBACK');
     return next(error);
   } finally { db.release(); }
+}
+
+export async function checkoutWorkflowRequest(req, res, next) {
+  try {
+    if (req.user.role !== 'Operador') throw new InputError('Solo el operario solicitante puede retirar la máquina.', 403);
+    const { id } = req.params;
+    if (!uuid(id)) throw new InputError('El identificador no es válido.');
+    const result = await pool.query(`
+      UPDATE workflow_requests r SET status = 'checked_out', checked_out_at = now(), updated_at = now()
+      WHERE r.id = $1 AND r.requester_id = $2 AND r.request_kind = 'machine'
+        AND r.request_type IN ('additional','replacement') AND r.status = 'approved'
+        AND now() >= r.scheduled_start - interval '30 minutes' AND now() < r.scheduled_end
+        AND EXISTS (SELECT 1 FROM work_assignments a WHERE a.work_id = r.work_id AND a.user_id = $2)
+      RETURNING r.id
+    `, [id, req.user.id], req.user.username);
+    if (!result.rows.length) throw new InputError('Solo puedes retirar la máquina dentro del horario aprobado si la obra sigue asignada a tu usuario.', 409);
+    return res.json({ data: { id, status: 'checked_out' } });
+  } catch (error) { return next(error); }
+}
+
+export async function returnWorkflowRequest(req, res, next) {
+  try {
+    if (req.user.role !== 'Operador') throw new InputError('Solo el operario solicitante puede registrar la devolución.', 403);
+    const { id } = req.params;
+    if (!uuid(id)) throw new InputError('El identificador no es válido.');
+    const result = await pool.query(`
+      UPDATE workflow_requests r SET status = 'fulfilled', returned_at = now(), updated_at = now()
+      WHERE r.id = $1 AND r.requester_id = $2 AND r.request_kind = 'machine'
+        AND r.request_type IN ('additional','replacement') AND r.status = 'checked_out'
+      RETURNING r.id
+    `, [id, req.user.id], req.user.username);
+    if (!result.rows.length) throw new InputError('La solicitud no está retirada o ya fue devuelta.', 409);
+    return res.json({ data: { id, status: 'fulfilled' } });
+  } catch (error) { return next(error); }
 }
 
 export async function deleteWorkflowRequest(req, res, next) {

@@ -4,7 +4,7 @@ import { getResources, createResource, updateResource, deleteResource } from './
 import { authenticate } from './middleware/authenticate.js';
 import { authorizeResource } from './middleware/authorize.js';
 import { InputError } from './models/resource_model.js';
-import { getWorkflowRequests, createWorkflowRequest, reviewWorkflowRequest, deleteWorkflowRequest } from './controllers/workflow_request_controller.js';
+import { getWorkflowRequests, createWorkflowRequest, reviewWorkflowRequest, deleteWorkflowRequest, checkoutWorkflowRequest, returnWorkflowRequest } from './controllers/workflow_request_controller.js';
 
 const baseHeaders = {
   'Cache-Control': 'no-store',
@@ -110,6 +110,13 @@ Deno.serve(async (request) => {
         }
         return respond({ error: 'Método no permitido para solicitudes.' }, 405);
       }
+      const machineUseMatch = /^\/workflowRequests\/([A-Za-z0-9-]+)\/(checkout|return)$/.exec(path);
+      if (machineUseMatch && method === 'POST') {
+        Object.assign(req, { params: { id: machineUseMatch[1] } });
+        return machineUseMatch[2] === 'checkout'
+          ? await checkoutWorkflowRequest(req, res, next)
+          : await returnWorkflowRequest(req, res, next);
+      }
       const match = /^\/([A-Za-z]+)(?:\/([A-Za-z0-9-]+))?$/.exec(path);
       const hasId = method === 'PATCH' || method === 'DELETE';
       if (!match || !Object.hasOwn(handlers, method) || !!match[2] !== hasId) {
@@ -129,6 +136,9 @@ Deno.serve(async (request) => {
     if (code === 'P0001') return respond({ error: (error as Error).message }, 409);
     if (code === '23505' && (error as { constraint?: string }).constraint === 'one_open_downtime_per_machine') {
       return respond({ error: 'Esta máquina ya tiene una parada abierta.' }, 409);
+    }
+    if (code === '23505' && (error as { constraint?: string }).constraint === 'one_active_machine_shift_reservation') {
+      return respond({ error: 'La máquina ya tiene una reserva pendiente de devolución.' }, 409);
     }
     if (code === '23505') return respond({ error: 'Ya existe un registro con ese código o usuario.' }, 409);
     if (code === '40P01' || code === '40001') return respond({ error: 'El registro cambió durante la operación. Actualiza y vuelve a intentar.' }, 409);

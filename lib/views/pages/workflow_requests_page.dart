@@ -34,8 +34,10 @@ class _WorkflowRequestsPageState extends State<WorkflowRequestsPage> {
   String _statusLabel(Object? status) => switch (status) {
     'pending' => 'Pendiente',
     'approved' => 'Aprobada',
+    'checked_out' => 'En uso',
+    'legacy_allocated' => 'Asignación anterior',
     'rejected' => 'Rechazada',
-    'fulfilled' => 'Atendida',
+    'fulfilled' => 'Devuelta / atendida',
     _ => status?.toString() ?? 'Sin estado',
   };
 
@@ -53,6 +55,10 @@ class _WorkflowRequestsPageState extends State<WorkflowRequestsPage> {
     final formKey = GlobalKey<FormState>();
     final subject = TextEditingController();
     final justification = TextEditingController();
+    DateTime bookingDate = DateTime.now();
+    TimeOfDay startTime = const TimeOfDay(hour: 7, minute: 0);
+    TimeOfDay endTime = const TimeOfDay(hour: 15, minute: 0);
+    String shiftName = 'mañana';
     final response = await showDialog<Map<String, dynamic>>(
       context: context,
       builder: (dialogContext) {
@@ -68,8 +74,14 @@ class _WorkflowRequestsPageState extends State<WorkflowRequestsPage> {
             final selectedWorkMachines = store.rows('machines')
                 .where((machine) => machine['workId']?.toString() == workId)
                 .toList();
+            final busyMachineIds = store.rows('workflowRequests')
+                .where((request) => ['pending', 'approved', 'checked_out'].contains(request['status']))
+                .map((request) => request['requested_machine_id']?.toString())
+                .whereType<String>()
+                .toSet();
             final freeMachines = store.rows('machines')
-                .where((machine) => machine['workId'] == null && machine['status'] == 'Operativa')
+                .where((machine) => machine['status'] == 'Operativa' &&
+                    !busyMachineIds.contains(machine['id'].toString()))
                 .toList();
             return AlertDialog(
               title: Text(operator ? 'Solicitar maquinaria' : 'Solicitud al administrador'),
@@ -117,6 +129,14 @@ class _WorkflowRequestsPageState extends State<WorkflowRequestsPage> {
                             }),
                             validator: (value) => value == null ? 'Selecciona la obra.' : null,
                           ),
+                          const SizedBox(height: 4),
+                          const Align(
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              'Se enviará al ingeniero responsable de la obra y estará visible para los administradores.',
+                              style: TextStyle(fontSize: 12),
+                            ),
+                          ),
                           if (requestType != 'additional') ...[
                             const SizedBox(height: 12),
                             DropdownButtonFormField<String>(
@@ -141,6 +161,55 @@ class _WorkflowRequestsPageState extends State<WorkflowRequestsPage> {
                               )).toList(),
                               onChanged: (value) => setDialogState(() => requestedMachineId = value),
                               validator: (value) => value == null ? 'Selecciona una máquina disponible.' : null,
+                            ),
+                            const SizedBox(height: 12),
+                            DropdownButtonFormField<String>(
+                              value: shiftName,
+                              decoration: const InputDecoration(labelText: 'Turno'),
+                              items: const [
+                                DropdownMenuItem(value: 'mañana', child: Text('Mañana')),
+                                DropdownMenuItem(value: 'tarde', child: Text('Tarde')),
+                                DropdownMenuItem(value: 'noche', child: Text('Noche')),
+                              ],
+                              onChanged: (value) => setDialogState(() => shiftName = value!),
+                            ),
+                            const SizedBox(height: 8),
+                            ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              title: const Text('Fecha de uso'),
+                              subtitle: Text(_dateLabel(bookingDate)),
+                              trailing: const Icon(Icons.calendar_month_outlined),
+                              onTap: () async {
+                                final date = await showDatePicker(
+                                  context: context,
+                                  initialDate: bookingDate,
+                                  firstDate: DateTime.now(),
+                                  lastDate: DateTime.now().add(const Duration(days: 180)),
+                                );
+                                if (date != null) setDialogState(() => bookingDate = date);
+                              },
+                            ),
+                            Row(
+                              children: [
+                                Expanded(child: ListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  title: const Text('Hora de inicio'),
+                                  subtitle: Text(_timeLabel(startTime)),
+                                  onTap: () async {
+                                    final time = await showTimePicker(context: context, initialTime: startTime);
+                                    if (time != null) setDialogState(() => startTime = time);
+                                  },
+                                )),
+                                Expanded(child: ListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  title: const Text('Hora de fin'),
+                                  subtitle: Text(_timeLabel(endTime)),
+                                  onTap: () async {
+                                    final time = await showTimePicker(context: context, initialTime: endTime);
+                                    if (time != null) setDialogState(() => endTime = time);
+                                  },
+                                )),
+                              ],
                             ),
                           ],
                         ] else ...[
@@ -185,6 +254,24 @@ class _WorkflowRequestsPageState extends State<WorkflowRequestsPage> {
                 FilledButton(
                   onPressed: () {
                     if (!formKey.currentState!.validate()) return;
+                    DateTime? scheduledStart;
+                    DateTime? scheduledEnd;
+                    if (operator && requestType != 'return') {
+                      scheduledStart = DateTime(bookingDate.year, bookingDate.month, bookingDate.day,
+                          startTime.hour, startTime.minute);
+                      scheduledEnd = DateTime(bookingDate.year, bookingDate.month, bookingDate.day,
+                          endTime.hour, endTime.minute);
+                      if (!scheduledEnd.isAfter(scheduledStart)) {
+                        scheduledEnd = scheduledEnd.add(const Duration(days: 1));
+                      }
+                      if (scheduledEnd.difference(scheduledStart) > const Duration(hours: 24) ||
+                          scheduledEnd.isBefore(DateTime.now())) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Elige un horario futuro de hasta 24 horas.')),
+                        );
+                        return;
+                      }
+                    }
                     Navigator.pop(dialogContext, {
                       if (operator) ...{
                         'requestKind': 'machine',
@@ -192,6 +279,11 @@ class _WorkflowRequestsPageState extends State<WorkflowRequestsPage> {
                         'workId': workId,
                         'currentMachineId': currentMachineId,
                         'requestedMachineId': requestedMachineId,
+                        if (requestType != 'return') ...{
+                          'shiftName': shiftName,
+                          'scheduledStart': scheduledStart!.toUtc().toIso8601String(),
+                          'scheduledEnd': scheduledEnd!.toUtc().toIso8601String(),
+                        },
                       } else ...{
                         'requestKind': 'administrative',
                         'requestType': requestType,
@@ -276,6 +368,32 @@ class _WorkflowRequestsPageState extends State<WorkflowRequestsPage> {
     await _run(() => store.deleteWorkflowRequest(row['id'].toString()), 'Solicitud eliminada.');
   }
 
+  Future<void> _checkout(Map<String, dynamic> row) async {
+    await _run(
+      () => store.checkoutWorkflowRequest(row['id'].toString()),
+      'Retiro registrado. La máquina queda bloqueada hasta su devolución.',
+    );
+  }
+
+  Future<void> _returnMachine(Map<String, dynamic> row) async {
+    await _run(
+      () => store.returnWorkflowRequest(row['id'].toString()),
+      'Devolución registrada. La máquina ya está disponible para otra reserva.',
+    );
+  }
+
+  String _dateLabel(DateTime date) =>
+      '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
+
+  String _timeLabel(TimeOfDay time) =>
+      '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
+
+  String _dateTimeLabel(Object? value) {
+    final parsed = DateTime.tryParse(value?.toString() ?? '')?.toLocal();
+    if (parsed == null) return 'Horario sin definir';
+    return '${_dateLabel(parsed)} ${_timeLabel(TimeOfDay.fromDateTime(parsed))}';
+  }
+
   Future<void> _run(Future<void> Function() action, String success) async {
     setState(() => _working = true);
     try {
@@ -298,6 +416,8 @@ class _WorkflowRequestsPageState extends State<WorkflowRequestsPage> {
       final admin = store.canManageUsers;
       final engineer = store.role == 'Ingeniero';
       final pending = rows.where((row) => row['status'] == 'pending').length;
+      final overdue = rows.where((row) => row['status'] == 'checked_out' &&
+          DateTime.tryParse(row['scheduled_end']?.toString() ?? '')?.isBefore(DateTime.now()) == true).length;
       return Scaffold(
         appBar: AppBar(
           title: const Text('Solicitudes'),
@@ -327,11 +447,13 @@ class _WorkflowRequestsPageState extends State<WorkflowRequestsPage> {
                       child: ListTile(
                         leading: const Icon(Icons.notifications_active_outlined),
                         title: Text('$pending solicitudes pendientes'),
-                        subtitle: Text(store.isOperator
-                            ? 'Aquí puedes seguir tus solicitudes de maquinaria.'
-                            : engineer
-                                ? 'Revisa las solicitudes de maquinaria de tus obras.'
-                                : 'Bandeja global: solicitudes operativas y administrativas.'),
+                        subtitle: Text(overdue > 0
+                            ? '$overdue máquinas tienen devolución vencida y siguen bloqueadas.'
+                            : store.isOperator
+                                ? 'Aquí puedes seguir tus solicitudes y devolver las máquinas al terminar el turno.'
+                                : engineer
+                                    ? 'Revisa las solicitudes de tus obras y las devoluciones pendientes.'
+                                    : 'Bandeja global de solicitudes y devoluciones pendientes.'),
                       ),
                     ),
                     const SizedBox(height: 12),
@@ -370,6 +492,15 @@ class _WorkflowRequestsPageState extends State<WorkflowRequestsPage> {
     final machineRequested = [row['requested_machine_code'], row['requested_machine_name']]
         .where((value) => value != null && value.toString().isNotEmpty)
         .join(' · ');
+    final ownRequest = store.isOperator &&
+        row['requester_id']?.toString() == store.currentUser?['id']?.toString();
+    final scheduledStart = DateTime.tryParse(row['scheduled_start']?.toString() ?? '')?.toLocal();
+    final scheduledEnd = DateTime.tryParse(row['scheduled_end']?.toString() ?? '')?.toLocal();
+    final canCheckoutNow = status == 'approved' && ownRequest && scheduledStart != null &&
+        scheduledEnd != null && DateTime.now().isAfter(scheduledStart.subtract(const Duration(minutes: 30))) &&
+        DateTime.now().isBefore(scheduledEnd);
+    final overdueReturn = status == 'checked_out' && scheduledEnd != null &&
+        DateTime.now().isAfter(scheduledEnd);
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
       child: Padding(
@@ -405,6 +536,21 @@ class _WorkflowRequestsPageState extends State<WorkflowRequestsPage> {
             if (work.isNotEmpty) _detailLine('Obra', work),
             if (machineCurrent.isNotEmpty) _detailLine('Máquina actual', machineCurrent),
             if (machineRequested.isNotEmpty) _detailLine('Máquina solicitada', machineRequested),
+            if (row['shift_name'] != null) ...[
+              _detailLine('Turno', '${row['shift_name']} · ${_dateTimeLabel(row['scheduled_start'])}–${_dateTimeLabel(row['scheduled_end'])}'),
+              if (row['checked_out_at'] != null)
+                _detailLine('Retiro registrado', _dateTimeLabel(row['checked_out_at'])),
+              if (row['returned_at'] != null)
+                _detailLine('Devolución registrada', _dateTimeLabel(row['returned_at'])),
+            ],
+            if (overdueReturn)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  'Devolución pendiente: la máquina sigue bloqueada hasta que se registre su entrega.',
+                  style: TextStyle(color: Theme.of(context).colorScheme.error, fontWeight: FontWeight.w700),
+                ),
+              ),
             if ((row['subject']?.toString() ?? '').isNotEmpty)
               _detailLine('Requerimiento', row['subject'].toString()),
             const SizedBox(height: 8),
@@ -417,7 +563,7 @@ class _WorkflowRequestsPageState extends State<WorkflowRequestsPage> {
             ],
             if (row['reviewer_name'] != null)
               Text('Atendido por: ${row['reviewer_name']}', style: Theme.of(context).textTheme.bodySmall),
-            if (canReview || canFulfill || admin) ...[
+            if (canReview || canFulfill || admin || (ownRequest && (status == 'approved' || status == 'checked_out'))) ...[
               const Divider(height: 24),
               Wrap(
                 spacing: 8,
@@ -440,6 +586,18 @@ class _WorkflowRequestsPageState extends State<WorkflowRequestsPage> {
                       onPressed: () => _resolve(row, 'fulfilled'),
                       icon: const Icon(Icons.task_alt),
                       label: const Text('Marcar atendida'),
+                    ),
+                  if (ownRequest && status == 'approved')
+                    FilledButton.tonalIcon(
+                      onPressed: canCheckoutNow ? () => _checkout(row) : null,
+                      icon: const Icon(Icons.output_outlined),
+                      label: const Text('Registrar retiro'),
+                    ),
+                  if (ownRequest && status == 'checked_out')
+                    FilledButton.icon(
+                      onPressed: () => _returnMachine(row),
+                      icon: const Icon(Icons.assignment_return_outlined),
+                      label: const Text('Registrar devolución'),
                     ),
                   if (admin)
                     TextButton.icon(

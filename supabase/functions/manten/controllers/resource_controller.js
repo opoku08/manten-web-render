@@ -29,7 +29,9 @@ export async function getResources(req, res, next) {
     const cfg = req.resourceConfig;
 
     const fields = ['id', ...Object.values(cfg.fields)];
-    const scoped = req.user.role === 'Operador' && resource !== 'settings';
+    // The shared machine catalog is visible to operators so they can request
+    // time-limited use across works; write access remains separately guarded.
+    const scoped = req.user.role === 'Operador' && !['settings', 'machines'].includes(resource);
     if (resource === 'hours') {
       fields.push("(SELECT m.code || ' · ' || m.name FROM machines m WHERE m.id = r.machine_id) AS machine_label");
     }

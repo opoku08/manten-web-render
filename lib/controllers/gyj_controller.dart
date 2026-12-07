@@ -211,6 +211,26 @@ class GyjController extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> checkoutWorkflowRequest(String id) async {
+    await _request(
+      'POST',
+      '/workflowRequests/${Uri.encodeComponent(id)}/checkout',
+      body: const {},
+    );
+    _tables['workflowRequests'] = await _loadTable('workflowRequests');
+    notifyListeners();
+  }
+
+  Future<void> returnWorkflowRequest(String id) async {
+    await _request(
+      'POST',
+      '/workflowRequests/${Uri.encodeComponent(id)}/return',
+      body: const {},
+    );
+    _tables['workflowRequests'] = await _loadTable('workflowRequests');
+    notifyListeners();
+  }
+
   Future<void> deleteWorkflowRequest(String id) async {
     await _request('DELETE', '/workflowRequests/${Uri.encodeComponent(id)}');
     _tables['workflowRequests'] = await _loadTable('workflowRequests');

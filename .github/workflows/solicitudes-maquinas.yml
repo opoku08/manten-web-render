@@ -34,6 +34,7 @@ jobs:
       - name: Compilar versión web
         run: flutter build web --release
       - name: Publicar artefactos web compilados en la rama
+        if: github.event_name == 'push'
         run: |
           rsync -a --delete --exclude='/flutter_service_worker.js' build/web/ public/
           git add public/

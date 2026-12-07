@@ -128,48 +128,53 @@ class _HomeShellState extends State<HomeShell> {
       MorePage(store: widget.store, onOpen: _openPage),
     ];
     return Scaffold(
-      appBar: AnimatedBuilder(
-        animation: widget.store,
-        builder: (context, _) => AppBar(
-        leading: _selectedIndex == 0
-            ? null
-            : BackButton(onPressed: () => setState(() => _selectedIndex = 0)),
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              titles[_selectedIndex],
-              style: const TextStyle(fontWeight: FontWeight.w800),
-            ),
-            if (_selectedIndex == 0)
-              Text(
-                'GyJ Jardines S.A.C. · ${widget.userName}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 10, color: Colors.white70),
-              ),
-          ],
-        ),
-        actions: [
-          if (widget.store.pendingWorkflowRequests > 0)
-            Padding(
-              padding: const EdgeInsets.only(right: 4),
-              child: Center(
-                child: Badge(
-                  label: Text('${widget.store.pendingWorkflowRequests}'),
-                  child: const Icon(Icons.notifications_active_outlined),
+      appBar: PreferredSize(
+        preferredSize: const Size.fromHeight(kToolbarHeight),
+        child: AnimatedBuilder(
+          animation: widget.store,
+          builder: (context, _) => AppBar(
+            leading: _selectedIndex == 0
+                ? null
+                : BackButton(
+                    onPressed: () => setState(() => _selectedIndex = 0),
+                  ),
+            title: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  titles[_selectedIndex],
+                  style: const TextStyle(fontWeight: FontWeight.w800),
                 ),
-              ),
+                if (_selectedIndex == 0)
+                  Text(
+                    'GyJ Jardines S.A.C. · ${widget.userName}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 10, color: Colors.white70),
+                  ),
+              ],
             ),
-          ThemeToggle(onPressed: widget.onThemeChanged),
-          IconButton(
-            tooltip: 'Cerrar sesión',
-            onPressed: _signingOut ? null : _logout,
-            icon: const Icon(Icons.logout_rounded),
+            actions: [
+              if (widget.store.pendingWorkflowRequests > 0)
+                Padding(
+                  padding: const EdgeInsets.only(right: 4),
+                  child: Center(
+                    child: Badge(
+                      label: Text('${widget.store.pendingWorkflowRequests}'),
+                      child: const Icon(Icons.notifications_active_outlined),
+                    ),
+                  ),
+                ),
+              ThemeToggle(onPressed: widget.onThemeChanged),
+              IconButton(
+                tooltip: 'Cerrar sesión',
+                onPressed: _signingOut ? null : _logout,
+                icon: const Icon(Icons.logout_rounded),
+              ),
+              const SizedBox(width: 4),
+            ],
           ),
-          const SizedBox(width: 4),
-        ],
-      ),
+        ),
       ),
       body: Center(
         child: ConstrainedBox(

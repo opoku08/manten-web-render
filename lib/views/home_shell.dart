@@ -128,7 +128,9 @@ class _HomeShellState extends State<HomeShell> {
       MorePage(store: widget.store, onOpen: _openPage),
     ];
     return Scaffold(
-      appBar: AppBar(
+      appBar: AnimatedBuilder(
+        animation: widget.store,
+        builder: (context, _) => AppBar(
         leading: _selectedIndex == 0
             ? null
             : BackButton(onPressed: () => setState(() => _selectedIndex = 0)),
@@ -167,6 +169,7 @@ class _HomeShellState extends State<HomeShell> {
           ),
           const SizedBox(width: 4),
         ],
+      ),
       ),
       body: Center(
         child: ConstrainedBox(

@@ -2,5 +2,6 @@ services:
   - type: web
     name: manten-web
     runtime: static
-    buildCommand: echo "MANTEN web"
-    staticPublishPath: ./public
+    buildCommand: >-
+      curl --fail --silent --show-error --location --retry 2 https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_3.50.1-stable.tar.xz --output /tmp/flutter.tar.xz && echo '4ad17fc8462fbcef2ba19ff4a78c0a16b7147fde1add8578e267ea62cdb92678  /tmp/flutter.tar.xz' | sha256sum --check && tar -xJf /tmp/flutter.tar.xz -C /tmp && /tmp/flutter/bin/flutter --version && /tmp/flutter/bin/flutter pub get && /tmp/flutter/bin/flutter analyze --no-pub --no-fatal-infos && /tmp/flutter/bin/flutter test --reporter expanded && /tmp/flutter/bin/flutter build web --release
+    staticPublishPath: ./build/web

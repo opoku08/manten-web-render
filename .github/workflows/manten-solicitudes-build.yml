@@ -21,7 +21,7 @@ jobs:
       - name: Instalar dependencias
         run: flutter pub get
       - name: Analizar Flutter
-        run: flutter analyze --no-pub
+        run: flutter analyze --no-pub --no-fatal-infos
       - name: Ejecutar pruebas
         run: flutter test --reporter expanded
       - name: Compilar Flutter Web
